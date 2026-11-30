@@ -19,6 +19,8 @@
 #     이전 판도 뜨지 않는다. docker compose ps와 logs로 본다
 #   잠금 대기 900초 초과
 #     초기화나 다른 배포가 끝나지 않았다. /var/log/o2o-demo-reset.log를 본다
+#   .env에 O2O_IMAGE_TAG 줄이 없다
+#     서버 .env에 태그 줄을 넣는다. 없으면 어떤 판이 도는지 몰라 되돌릴 곳도 없다
 set -eu
 
 SHA=$1
@@ -32,6 +34,8 @@ flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
 
 PREV_SHA=$(git rev-parse HEAD)
 PREV_TAG=$(sed -n 's/^O2O_IMAGE_TAG=//p' .env)
+# 태그 줄이 없으면 sed 치환이 아무것도 안 바꾸고 성공해 배포가 된 척한다
+[ -n "$PREV_TAG" ] || { log ".env에 O2O_IMAGE_TAG 줄이 없다"; exit 1; }
 log "이전 $(printf %.7s "$PREV_SHA") / $PREV_TAG, 새 $(printf %.7s "$SHA") / $TAG"
 
 # 코드와 태그를 맞추고 이미지를 받아 띄운다. 하나라도 실패하면 1
