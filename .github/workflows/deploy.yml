@@ -63,6 +63,8 @@ jobs:
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
+          # 태그는 서버 root 셸 명령에 들어간다. 이미지 태그에 쓰는 글자만 받는다
+          case "${INPUT_TAG:-x}" in *[!A-Za-z0-9._-]*) echo "태그 형식 오류: 영문, 숫자, 점, 밑줄, 하이픈만"; exit 1 ;; esac
           SHA=${RUN_SHA:-$GITHUB_SHA}
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "tag=${INPUT_TAG:-${SHA:0:7}}" >> "$GITHUB_OUTPUT"
