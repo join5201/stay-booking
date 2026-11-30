@@ -18,6 +18,11 @@
 set -eu
 
 cd "$(dirname "$0")/../.."
+# 배포(infra/deploy.sh)와 같은 잠금. 둘이 동시에 백엔드를 다시 켜지 않게 한다. flock이 없는 PC에서는 건너뛴다
+if command -v flock > /dev/null 2>&1 && [ -d /run ]; then
+  exec 9>/run/o2o-ops.lock
+  flock -w 900 9 || { echo "잠금 대기 900초 초과"; exit 1; }
+fi
 # Git Bash가 /demo 같은 경로를 Windows 경로로 바꾸지 않게 한다. 리눅스에서는 아무 일도 안 한다
 export MSYS_NO_PATHCONV=1
 
