@@ -12,7 +12,8 @@
 #
 # 실패 시 출력 예시
 #   Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity
-#     main이 아닌 브랜치에서 돌았다. 역할 o2o-deploy의 신뢰 조건이 main만 믿는다
+#     main이 아닌 브랜치에서 돌았거나 신뢰 조건의 sub 모양이 다르다. 역할 o2o-deploy는 main만 믿고,
+#     이 저장소는 변하지 않는 sub(repo:join5201@267323371/stay-booking@1360042021:ref:refs/heads/main)를 쓴다
 #   배포 실패 Failed ... 새 판 실패. 이전 판 ... 으로 되돌린다 ... 되돌림 끝
 #     새 이미지가 healthy가 되지 않았다. 사이트는 이전 판으로 돈다. 출력의 서버 로그를 본다
 #   잠금 대기 900초 초과
