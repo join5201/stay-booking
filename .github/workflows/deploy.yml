@@ -55,7 +55,8 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 55
+    # 굽기 12분, 서버 결과 읽기 2500초(약 42분), 준비 1분 남짓. OIDC 임시 자격도 1시간이라 그 안에 끝낸다
+    timeout-minutes: 60
     steps:
       - name: 배포할 커밋과 태그
         id: target
@@ -85,6 +86,8 @@ jobs:
 
       - name: 이미지 굽기와 올리기
         if: steps.target.outputs.build == 'true'
+        # 시험 두 번 모두 2분 반
+        timeout-minutes: 12
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           TAG: ${{ steps.target.outputs.tag }}
