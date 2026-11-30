@@ -55,7 +55,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: 배포할 커밋과 태그
         id: target
@@ -99,12 +99,13 @@ jobs:
           SHA: ${{ steps.target.outputs.sha }}
           TAG: ${{ steps.target.outputs.tag }}
         run: |
+          # 서버 쪽 최악은 잠금 900초, 새 판 받기와 300초, 되돌린 판 받기와 300초. 2400초로 감싸고 그보다 오래 읽는다
           CMD="cd /opt/o2o && git fetch -q origin $SHA && git show $SHA:infra/deploy.sh > /tmp/o2o-deploy.sh && sh /tmp/o2o-deploy.sh $SHA $TAG"
           ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --parameters "{\"commands\":[\"$CMD\"],\"executionTimeout\":[\"1500\"]}" \
+            --parameters "{\"commands\":[\"$CMD\"],\"executionTimeout\":[\"2400\"]}" \
             --comment "deploy $TAG" --query Command.CommandId --output text)
           echo "Run Command $ID"
-          for i in $(seq 1 150); do
+          for i in $(seq 1 250); do
             sleep 10
             STATUS=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
             case "$STATUS" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
