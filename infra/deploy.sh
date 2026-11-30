@@ -38,11 +38,11 @@ PREV_TAG=$(sed -n 's/^O2O_IMAGE_TAG=//p' .env)
 [ -n "$PREV_TAG" ] || { log ".env에 O2O_IMAGE_TAG 줄이 없다"; exit 1; }
 log "이전 $(printf %.7s "$PREV_SHA") / $PREV_TAG, 새 $(printf %.7s "$SHA") / $TAG"
 
-# 코드와 태그를 맞추고 이미지를 받아 띄운다. 하나라도 실패하면 1
+# 코드와 태그를 맞추고 이미지를 받아 띄운다. 하나라도 실패하면 1. 받기와 기동은 각각 300초까지
 apply() {
   git -c advice.detachedHead=false checkout -q --detach "$1" &&
     sed -i "s/^O2O_IMAGE_TAG=.*/O2O_IMAGE_TAG=$2/" .env &&
-    docker compose pull -q backend frontend &&
+    timeout 300 docker compose pull -q backend frontend &&
     docker compose up -d --wait --wait-timeout 300 &&
     docker compose exec -T nginx nginx -s reload
 }
