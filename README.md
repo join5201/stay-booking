@@ -21,6 +21,8 @@
 
 로그인 대신 개발용 요청 헤더 `X-Dev-Actor-Id`로 사용자를 정하고, 결제는 실제 대행사 대신 모의(Mock) 결제를 씁니다.
 
+데모는 https://o2o-stay.duckdns.org 입니다. 처음에는 공개(public)로 들어와 검색과 견적만 됩니다. 예약은 화면 위 행위자에서 guest_001을 고른 뒤 할 수 있습니다. 데이터는 매일 새벽 4시(한국 시간)에 처음 상태로 돌아갑니다.
+
 아래는 예시 데이터를 넣고 찍은 게스트 결제 화면으로, 오션뷰 더블 객실을 10월 9일부터 2박 예약한 직후입니다. 예약하면 객실을 기본 10분 동안 잡아 두고(선점), 그 안에 결제가 승인돼야 확정됩니다. 할인은 운영자가 등록한 프로모션이 자동으로 붙은 것입니다.
 
 ![게스트 결제 화면](.github/readme/guest-pay.png)
@@ -33,7 +35,7 @@
 
 ![배포 목표 구성도](.github/readme/architecture.png)
 
-배포 목표 구성입니다. EC2 한 대에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. AWS 배포는 진행 중이고, 지금은 아래처럼 PC에서 실행합니다.
+배포 목표 구성입니다. EC2 한 대에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 이 중 Nginx, Next.js, Spring Boot, MySQL은 AWS에 올려 https로 공개했고, 로그 수집은 아직 PC에서만 띄웁니다. 아래는 PC에서 실행할 때의 구성입니다.
 
 브라우저는 3000번 포트의 Next.js만 부르고, /api/v1 아래 요청은 Next.js가 8080번 포트의 백엔드로 넘깁니다. 백엔드는 Spring Boot 애플리케이션 하나이고 MySQL은 Docker 컨테이너로 3307번 포트에 띄웁니다.
 
@@ -134,8 +136,9 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 | 검증<br>[PR 235](https://github.com/join5201/stay-booking/pull/235) | 검색 한 건의 쿼리 5,201개를 5개로, 로컬 50명 부하의 검색 p95 9.97초를 0.97초로 |
 | 검증<br>[PR 253](https://github.com/join5201/stay-booking/pull/253) | 마지막 객실 동시 선점. 잠금이 없으면 60판 모두 초과 판매, 지금 방식은 판마다 1건만 성공 |
 | 배포<br>[서버 구성](compose.server.yaml), [infra](infra/), [PR 256](https://github.com/join5201/stay-booking/pull/256) | EC2 한 대에 https 첫 배포. Nginx, 인증서 자동 갱신 |
+| 배포<br>[데모 데이터](infra/demo/) | 숙소 셋, 할인, 확정 예약 둘을 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
 | 배포<br>[관측 설정](infra/observability/) | 지표, 대시보드, 경보 규칙 6개. 로컬에서 띄웁니다 |
 
 최초 작성: 2026-09-08
 
-최종 갱신: 2026-11-23
+최종 갱신: 2026-11-30
