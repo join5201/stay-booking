@@ -1,0 +1,119 @@
+# main의 CI가 통과하면 서버를 그 커밋의 판으로 바꾼다 (이슈 250 여섯째 줄)
+#
+# 왜 이 파일이 필요한가: 지금까지는 PC에서 이미지를 굽고 ECR에 올리고 Run Command로 서버에 명령을 보냈다.
+# 이 셋을 GitHub이 대신한다. AWS 키는 저장하지 않는다. OIDC로 역할 o2o-deploy의 임시 자격을 받는다.
+# 역할은 이 저장소의 main에서 돈 작업만 믿고, ECR 둘에 올리기와 서버 한 대에 Run Command만 할 수 있다.
+#
+# 흐름
+#   1. CI(ci.yml)가 main에서 통과하면 시작한다. 실패하면 건너뛴다
+#   2. Arm 러너가 backend와 frontend 이미지를 굽고 커밋 앞 7자리 태그로 ECR에 올린다
+#   3. Run Command로 서버의 infra/deploy.sh를 부른다. 새 판이 healthy가 아니면 서버가 이전 판으로 되돌리고 이 작업은 실패한다
+#   손으로 돌릴 때(Actions 화면의 Run workflow)는 태그를 주면 굽지 않고 그 태그로 바로 배포한다
+#
+# 실패 시 출력 예시
+#   Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity
+#     main이 아닌 브랜치에서 돌았거나 신뢰 조건의 sub 모양이 다르다. 역할 o2o-deploy는 main만 믿고,
+#     이 저장소는 변하지 않는 sub(repo:join5201@267323371/stay-booking@1360042021:ref:refs/heads/main)를 쓴다
+#   배포 실패 Failed ... 새 판 실패. 이전 판 ... 으로 되돌린다 ... 되돌림 끝
+#     새 이미지가 healthy가 되지 않았다. 사이트는 이전 판으로 돈다. 출력의 서버 로그를 본다
+#   잠금 대기 900초 초과
+#     새벽 데모 초기화가 끝나지 않았다. 다시 돌린다
+
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 이미 ECR에 있는 이미지 태그. 비우면 이 커밋으로 새로 굽는다
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# 배포는 한 번에 하나. 뒤에 온 것은 앞의 것이 끝날 때까지 기다린다
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  ROLE_ARN: arn:aws:iam::428032596703:role/o2o-deploy
+  INSTANCE_ID: i-080d35ca71fab06d1
+
+jobs:
+  deploy:
+    # CI는 PR에서도 돈다. 포크의 main에서 연 PR도 branches 필터를 통과하므로 이 저장소에 푸시된 실행만 받는다
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    # 굽기 12분, 서버 결과 읽기 2500초(약 42분), 준비 1분 남짓. OIDC 임시 자격도 1시간이라 그 안에 끝낸다
+    timeout-minutes: 60
+    steps:
+      - name: 배포할 커밋과 태그
+        id: target
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # 태그는 서버 root 셸 명령에 들어간다. 이미지 태그에 쓰는 글자만 받는다
+          case "${INPUT_TAG:-x}" in *[!A-Za-z0-9._-]*) echo "태그 형식 오류: 영문, 숫자, 점, 밑줄, 하이픈만"; exit 1 ;; esac
+          SHA=${RUN_SHA:-$GITHUB_SHA}
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tag=${INPUT_TAG:-${SHA:0:7}}" >> "$GITHUB_OUTPUT"
+          echo "build=$([ -z "$INPUT_TAG" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        if: steps.target.outputs.build == 'true'
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+
+      - name: 이미지 굽기와 올리기
+        if: steps.target.outputs.build == 'true'
+        # 시험 두 번 모두 2분 반
+        timeout-minutes: 12
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          docker build -t "$REGISTRY/o2o/backend:$TAG" ./backend
+          docker build -t "$REGISTRY/o2o/frontend:$TAG" --build-arg BACKEND_URL=http://backend:8080 ./frontend
+          docker push -q "$REGISTRY/o2o/backend:$TAG"
+          docker push -q "$REGISTRY/o2o/frontend:$TAG"
+
+      - name: 서버에 배포
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          # 서버 쪽 최악은 잠금 900초에 받기 300초와 기동 300초가 새 판과 되돌린 판 두 번, 2100초. 2400초로 감싸고 그보다 오래 읽는다
+          CMD="cd /opt/o2o && git fetch -q origin $SHA && git show $SHA:infra/deploy.sh > /tmp/o2o-deploy.sh && sh /tmp/o2o-deploy.sh $SHA $TAG"
+          ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --parameters "{\"commands\":[\"$CMD\"],\"executionTimeout\":[\"2400\"]}" \
+            --comment "deploy $TAG" --query Command.CommandId --output text)
+          echo "Run Command $ID"
+          for i in $(seq 1 250); do
+            sleep 10
+            STATUS=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent,StandardErrorContent]' --output text | tail -n 60
+          echo "배포 $STATUS"
+          [ "$STATUS" = "Success" ]
