@@ -15,7 +15,7 @@
 #
 # 실패 시 출력 예시
 #   Grafana에 로그가 없음
-#     docker compose logs alloy 에서 docker-proxy 403을 찾는다. CONTAINERS=1이 빠졌다
+#     docker compose logs alloy 에서 403 Forbidden을 찾는다. CONTAINERS=1이나 NETWORKS=1이 빠졌다
 #   permission denied ... /loki
 #     loki-data 볼륨을 손으로 만들었다. 지우고 compose가 만들게 둔다
 
@@ -24,8 +24,10 @@ services:
     # 판은 2026-12-01 Docker Hub 태그와 GitHub 릴리스로 확인. v0.6.0은 나온 지 2주라 그 전 판
     image: tecnativa/docker-socket-proxy:v0.5.0
     environment:
-      # /containers 아래 GET만. POST는 기본으로 막혀 있다
+      # /containers와 /networks 아래 GET만. Alloy의 discovery.docker가 망 라벨을 만들려고 /networks도 읽는다.
+      # POST는 기본으로 막혀 있다
       CONTAINERS: "1"
+      NETWORKS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped
