@@ -35,6 +35,9 @@ services:
     # 볼륨이 없으면 down 뒤 up에서 빈 DB로 바뀐다
     volumes:
       - mysql-data:/var/lib/mysql
+    # 서버는 2GB다. 데모 데이터는 1MiB도 안 되는데 기본 캐시 128M와 로그 버퍼 64M를 잡는다. 둘만 줄인다.
+    # 성능 기록(performance_schema)은 느린 쿼리를 찾는 데 쓰므로 둔다
+    command: ["--innodb-buffer-pool-size=32M", "--innodb-log-buffer-size=16M"]
     restart: unless-stopped
 
   backend:
