@@ -1,0 +1,46 @@
+# 서버의 Loki 설정 (이슈 250 일곱째 항목)
+# 이미지에 든 /etc/loki/local-config.yaml(grafana/loki:3.7.8)을 그대로 옮기고 아래 셋만 더했다.
+#   보관 7일: 이미지 기본값은 지우지 않아 디스크가 계속 찬다. 키는 Loki v3.7.8 문서 operations/storage/retention
+#   compactor: 보관 기간이 지난 로그를 실제로 지우는 주체
+#   사용 통계 끔: 기본값은 Grafana Labs로 익명 통계를 보낸다
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 168h
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  delete_request_store: filesystem
+
+ruler:
+  alertmanager_url: http://localhost:9093
+
+analytics:
+  reporting_enabled: false

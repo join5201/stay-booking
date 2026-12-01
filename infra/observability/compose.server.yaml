@@ -1,0 +1,65 @@
+# 서버에서 관측 넷을 띄울 때 infra/observability/compose.yaml 위에 덮는다 (이슈 250 일곱째 항목)
+#
+# 왜 이 파일이 필요한가: compose.yaml은 PC에서 실험 한 회차를 띄웠다 내리는 설정이다. 서버는 늘 떠 있고 사람이 안 보는
+# 동안에도 로그가 쌓여야 한다. 그래서 다른 곳이 넷이다.
+#   Alloy가 Docker 엔진을 직접 쥐지 않는다. 목록과 로그 읽기만 허용하는 docker-proxy를 거친다(PR 238 리뷰)
+#   Loki와 Prometheus는 볼륨에 쌓고 7일 뒤 지운다. 재시작해도 남는다
+#   Grafana는 로그인 화면을 없애고 익명 보기만 둔다. 포트는 127.0.0.1에만 열려 SSM 터널로만 들어온다
+#   재부팅 뒤 다시 뜬다
+#
+# 실행 예시 (서버. .env의 COMPOSE_FILE에 넷을 다 적으면 docker compose와 deploy.sh가 같이 띄운다)
+#   COMPOSE_FILE=compose.yaml:compose.server.yaml:infra/observability/compose.yaml:infra/observability/compose.server.yaml
+#   PC에서 보기  aws ssm start-session --profile o2o --region ap-southeast-2 --target <인스턴스>
+#                 --document-name AWS-StartPortForwardingSession --parameters portNumber=3001,localPortNumber=3001
+#                 뒤 http://localhost:3001
+#
+# 실패 시 출력 예시
+#   Grafana에 로그가 없음
+#     docker compose logs alloy 에서 docker-proxy 403을 찾는다. CONTAINERS=1이 빠졌다
+#   permission denied ... /loki
+#     loki-data 볼륨을 손으로 만들었다. 지우고 compose가 만들게 둔다
+
+services:
+  docker-proxy:
+    # 판은 2026-12-01 Docker Hub 태그와 GitHub 릴리스로 확인. v0.6.0은 나온 지 2주라 그 전 판
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    environment:
+      # /containers 아래 GET만. POST는 기본으로 막혀 있다
+      CONTAINERS: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  prometheus:
+    command: !override
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  loki:
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./infra/observability/loki.server.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  alloy:
+    volumes: !override
+      - ./infra/observability/config.server.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - docker-proxy
+    restart: unless-stopped
+
+  grafana:
+    environment:
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  loki-data:
+  alloy-data:
