@@ -35,7 +35,7 @@
 
 ![배포 목표 구성도](.github/readme/architecture.png)
 
-배포 목표 구성입니다. EC2 한 대에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 이 중 Nginx, Next.js, Spring Boot, MySQL은 AWS에 올려 https로 공개했고 main에 병합하면 자동으로 배포되며, 로그 수집은 아직 PC에서만 띄웁니다. 아래는 PC에서 실행할 때의 구성입니다.
+배포 목표 구성입니다. EC2 한 대에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 모두 AWS의 같은 서버에서 돌고, 앱은 https로 공개해 main에 병합하면 자동으로 배포됩니다. Grafana는 밖에 열지 않고 SSM 터널로 봅니다. 아래는 PC에서 실행할 때의 구성입니다.
 
 브라우저는 3000번 포트의 Next.js만 부르고, /api/v1 아래 요청은 Next.js가 8080번 포트의 백엔드로 넘깁니다. 백엔드는 Spring Boot 애플리케이션 하나이고 MySQL은 Docker 컨테이너로 3307번 포트에 띄웁니다.
 
@@ -138,7 +138,7 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 | 배포<br>[서버 구성](compose.server.yaml), [infra](infra/), [PR 256](https://github.com/join5201/stay-booking/pull/256) | EC2 한 대에 https 첫 배포. Nginx, 인증서 자동 갱신 |
 | 배포<br>[데모 데이터](infra/demo/) | 숙소 셋, 할인, 확정 예약 둘을 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
 | 배포<br>[자동 배포](.github/workflows/deploy.yml), [deploy.sh](infra/deploy.sh) | main의 CI가 통과하면 GitHub Actions가 이미지를 굽고 서버를 그 커밋의 판으로 바꿉니다. 새 판이 healthy가 아니면 이전 판으로 되돌립니다. AWS 키 없이 OIDC로 들어갑니다 |
-| 배포<br>[관측 설정](infra/observability/) | 지표, 대시보드, 경보 규칙 6개. 로컬에서 띄웁니다 |
+| 배포<br>[관측 설정](infra/observability/), [서버 덮개](infra/observability/compose.server.yaml) | 지표, 대시보드, 경보 규칙 6개. 서버에서도 앱 옆에 띄워 로그와 지표를 7일 보관합니다. 로그 수집은 도커 소켓 대신 읽기 전용 프록시로 컨테이너를 찾습니다 |
 
 최초 작성: 2026-09-08
 
