@@ -13,7 +13,7 @@
 | 4. 배포가 중간에 끊겼을 때 | 배포 작업이 시간 초과로 끝났을 때 |
 | 5. DB 백업과 복원 확인 | DB를 되살리거나 백업을 확인할 때 |
 | 6. 알려진 위험과 한계 | 알림이 보지 않는 것을 알고 싶을 때 |
-| 7. 알림 설정 위치 | 경보나 권한을 고칠 때 |
+| 7. 알림 설정 위치 | 경보나 권한을 고치거나 처음 설치할 때 |
 
 서버는 EC2 한 대(/opt/o2o)이고 SSH 없이 SSM으로 들어간다.
 
@@ -47,8 +47,8 @@ cd /opt/o2o
 ```sh
 cat /etc/cron.d/o2o-alert                    # 1분 주기 등록
 tail -n 50 /var/log/o2o-alert.log            # 보낸 것과 실패
-ls /var/lib/o2o-alert/                       # 키마다 연속 횟수와 보냄 표시
-O2O_ALERT_DRY=1 sh infra/alert/check.sh      # 보내지 않고 지금 보낼 것을 찍는다
+grep -H . /var/lib/o2o-alert/*               # 키: 연속 횟수와 보냄 표시
+O2O_ALERT_DRY=1 sh infra/alert/check.sh      # 보내지 않고 지금 보낼 것을 찍는다. 상태는 안 바꾼다
 ```
 
 ## 2. 메일을 받았을 때
@@ -269,3 +269,25 @@ site-https는 AWS 안에서 나갔다 들어오므로 방문자 쪽에서 시드
 | cron | /etc/cron.d/ | o2o-alert, o2o-demo-reset, o2o-certbot-renew |
 
 SNS와 두 경보는 시드니에, Budgets와 IAM은 전역에 있다. 두 경보는 데이터가 없으면 장애로 본다. 두 IAM 정책은 서버 역할 o2o-ec2-role에 붙어 있고, 예산은 크레딧 차감 전 금액이다.
+
+### 설치와 설치 확인
+
+**cron o2o-alert와 경보 o2o-alert-heartbeat는 확인 스크립트가 main에 들어온 뒤 손으로 한 번 만든다.** 경보를 cron보다 먼저 만들면 신호가 아직 없어 바로 울린다. 아래 확인 명령에서 파일이 없거나 경보가 빈 목록이면 아직 설치하지 않은 것이다.
+
+```sh
+# 서버에서 cron 등록
+printf '%s\n' '# 서버 상태를 1분마다 보고 장애와 회복을 메일로 알린다. 이슈 250' \
+  '* * * * * root cd /opt/o2o && sh infra/alert/check.sh >> /var/log/o2o-alert.log 2>&1' > /etc/cron.d/o2o-alert
+
+# PC에서 신호 경보. <주제 ARN>은 aws sns list-topics로 본다
+aws cloudwatch put-metric-alarm --profile o2o --region ap-southeast-2 --alarm-name o2o-alert-heartbeat \
+  --namespace O2O/Alert --metric-name Heartbeat --statistic Sum --period 60 \
+  --evaluation-periods 5 --datapoints-to-alarm 5 --threshold 1 --comparison-operator LessThanThreshold \
+  --treat-missing-data breaching --alarm-actions <주제 ARN> --ok-actions <주제 ARN>
+```
+
+```sh
+cat /etc/cron.d/o2o-alert                    # 서버. 없으면 미설치
+aws cloudwatch describe-alarms --profile o2o --region ap-southeast-2 \
+  --alarm-names o2o-alert-heartbeat --query 'MetricAlarms[].StateValue'   # PC. []이면 미설치, OK가 정상
+```
