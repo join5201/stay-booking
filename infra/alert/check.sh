@@ -6,7 +6,7 @@
 #   compose      서비스 목록을 못 읽음. 이때는 container를 건너뛴다
 #   container-*  서비스마다 running이 아니거나 unhealthy (백엔드 healthy에는 DB 연결이 들어 있다)
 #   memory-*     available이 O2O_ALERT_MIN_AVAIL_MIB 미만, 스왑 사용이 O2O_ALERT_MAX_SWAP_MIB 초과
-#   prom-*       Prometheus에서 firing인 경보 이름마다
+#   prom-*       Prometheus에서 firing인 경보 이름마다. 라벨이 달라 여럿이어도 한 줄
 #   job-*        새벽 데모 초기화 로그의 마지막 줄이 "<시각> 끝"이 아니거나 그 시각이 O2O_ALERT_RESET_MAX_HOURS보다 오래됨.
 #                실패와 cron이 아예 안 돈 것을 같이 잡는다. infra/demo/reset.sh의 마지막 출력 줄을 바꾸면 여기도 고친다
 #   cert-*       Nginx가 지금 내주는 인증서의 남은 날이 O2O_ALERT_CERT_MIN_DAYS 미만. 갱신 실패와 reload 누락을 같이 잡는다.
@@ -21,9 +21,9 @@
 #
 # 실행 예시 (서버 /opt/o2o)
 #   sh infra/alert/check.sh                           한 번 돈다. 상태가 바뀔 때만 출력
-#   O2O_ALERT_DRY=1 sh infra/alert/check.sh           보내지 않고 보낼 내용을 찍는다
+#   O2O_ALERT_DRY=1 sh infra/alert/check.sh           보내지 않고 보낼 내용을 찍는다. 상태 파일은 바꾸지 않는다
 #   cron: /etc/cron.d/o2o-alert 에
-#     * * * * * root sh /opt/o2o/infra/alert/check.sh >> /var/log/o2o-alert.log 2>&1
+#     * * * * * root cd /opt/o2o && sh infra/alert/check.sh >> /var/log/o2o-alert.log 2>&1
 #
 # 실패 시 출력 예시
 #   2026-12-02T06:01:00Z 보내기 실패 [o2o] 장애 container-backend: An error occurred (AuthorizationError) ...
@@ -45,9 +45,17 @@ CERT_MIN_DAYS=${O2O_ALERT_CERT_MIN_DAYS:-20}
 CERT_ADDR=${O2O_ALERT_CERT_ADDR:-127.0.0.1:443}
 REGION=${AWS_REGION:-ap-southeast-2}
 DRY=${O2O_ALERT_DRY:-0}
+DRYSTATE=
 SEND_FAIL=0
 now() { date -u +%FT%TZ; }
 
+# 보내지 않는 모드는 상태를 읽기만 한다. 사본에서 돌려 실제 연속 횟수와 보냄 표시를 바꾸지 않는다
+if [ "$DRY" = 1 ]; then
+  DRYSTATE=$(mktemp -d)
+  cp "$STATE"/* "$DRYSTATE"/ 2>/dev/null
+  STATE=$DRYSTATE
+  trap 'rm -rf "$DRYSTATE"' EXIT
+fi
 mkdir -p "$STATE"
 # 앞 실행이 아직 돌고 있으면 이번 차례는 건너뛴다
 exec 8>"$STATE/.lock"
@@ -76,7 +84,7 @@ body() { # $1 설명
 
 # 이번 실행에서 나쁜 것(한 줄에 키와 설명)과, 이번에 제대로 읽은 범주
 FAILS=$(mktemp)
-trap 'rm -f "$FAILS" "$FAILS.curl"' EXIT
+trap 'rm -f "$FAILS" "$FAILS.curl"; [ -z "$DRYSTATE" ] || rm -rf "$DRYSTATE"' EXIT
 CHECKED="docker memory"
 
 if docker info > /dev/null 2>&1; then
@@ -102,7 +110,10 @@ if docker info > /dev/null 2>&1; then
     CHECKED="$CHECKED prom"
     printf '%s' "$alerts" \
       | jq -r '.data.alerts[] | select(.state == "firing") | "prom-\(.labels.alertname) \(.annotations.summary // .labels.alertname)"' \
-      | sort -u >> "$FAILS"
+      | sort -u \
+      | awk '{ k = $1; sub(/^[^ ]+ /, ""); if (k in m) m[k] = m[k] ", " $0; else { m[k] = $0; o[++n] = k } }
+             END { for (i = 1; i <= n; i++) print o[i], m[o[i]] }' >> "$FAILS"
+    # 위 awk: 라벨이 달라 같은 경보 이름이 여러 줄이면 한 줄로 묶는다. 한 실행에서 키 하나는 한 번만 센다
   fi
 else
   echo "docker 도커 데몬이 응답하지 않음 (systemctl status docker)" >> "$FAILS"
