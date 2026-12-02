@@ -3,6 +3,7 @@
 # 왜 이 파일이 필요한가: compose.yaml은 PC에서 실험 한 회차를 띄웠다 내리는 설정이다. 서버는 늘 떠 있고 사람이 안 보는
 # 동안에도 로그가 쌓여야 한다. 그래서 다른 곳이 넷이다.
 #   Alloy가 Docker 엔진을 직접 쥐지 않는다. 목록과 로그 읽기만 허용하는 docker-proxy를 거친다(PR 238, 261 리뷰)
+#   docker-proxy는 Alloy만 붙는 전용 망에 둔다. 앱 컨테이너는 프록시에 닿지 않는다
 #   Loki와 Prometheus는 볼륨에 쌓고 7일 뒤 지운다. 재시작해도 남는다
 #   Grafana는 로그인 화면을 없애고 익명 보기만 둔다. 포트는 127.0.0.1에만 열려 SSM 터널로만 들어온다
 #   재부팅 뒤 다시 뜬다
@@ -28,6 +29,9 @@ services:
       # 열린 길은 이 틀의 allow 줄뿐이다. CONTAINERS 같은 환경 변수는 /containers 전체를 여닫아
       # 컨테이너 파일 꺼내기(archive)까지 열기 때문에 쓰지 않는다
       - ./infra/observability/docker-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg.template:ro
+    # 기본 망에 두면 백엔드와 프론트도 docker-proxy:2375에 닿는다
+    networks:
+      - docker-api
     restart: unless-stopped
 
   prometheus:
@@ -51,6 +55,10 @@ services:
       - alloy-data:/var/lib/alloy/data
     depends_on:
       - docker-proxy
+    # Loki로 보내는 기본 망과 프록시를 보는 전용 망 둘에 붙는다
+    networks:
+      - default
+      - docker-api
     restart: unless-stopped
 
   grafana:
@@ -58,6 +66,11 @@ services:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     restart: unless-stopped
+
+networks:
+  # 바깥으로 나가는 길이 없는 망. 프록시는 소켓만 쓰므로 바깥이 필요 없다
+  docker-api:
+    internal: true
 
 volumes:
   prometheus-data:
