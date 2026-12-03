@@ -139,7 +139,8 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 | 배포<br>[데모 데이터](infra/demo/) | 숙소 셋, 할인, 확정 예약 둘을 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
 | 배포<br>[자동 배포](.github/workflows/deploy.yml), [deploy.sh](infra/deploy.sh) | main의 CI가 통과하면 GitHub Actions가 이미지를 굽고 서버를 그 커밋의 판으로 바꿉니다. 새 판이 healthy가 아니면 이전 판으로 되돌립니다. AWS 키 없이 OIDC로 들어갑니다 |
 | 배포<br>[관측 설정](infra/observability/), [서버 덮개](infra/observability/compose.server.yaml) | 지표, 대시보드, 경보 규칙 6개. 서버에서도 앱 옆에 띄워 로그와 지표를 7일 보관합니다. 로그 수집은 도커 소켓 대신 읽기 전용 프록시로 컨테이너를 찾습니다 |
+| 배포<br>[알림](infra/alert/check.sh), [장애 대응서](infra/runbook.md) | 서버 안을 1분마다 보고 장애와 회복을 메일로 알립니다. 서버가 죽거나 확인 스크립트가 멈추면 CloudWatch 경보가, 비용은 월 예산 경보가 알립니다 |
 
 최초 작성: 2026-09-08
 
-최종 갱신: 2026-11-30
+최종 갱신: 2026-12-03
