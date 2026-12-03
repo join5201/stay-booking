@@ -251,18 +251,27 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 
 **배포는 SSM Run Command가 2400초 안에 끝내지 못하면 서버의 infra/deploy.sh를 중간에 끊는다.** 끊기면 코드, .env의 칸 줄, 앞문 칸 파일, 컨테이너가 서로 다른 판일 수 있다.
 
+**앞문 칸 파일만 보고 손님을 받는 칸을 정하지 않는다.** nginx는 reload해야 파일을 다시 읽는다. deploy.sh가 칸 파일을 새 칸으로 쓴 뒤 reload 전에 끊기면 파일은 새 칸인데 nginx는 아직 옛 칸으로 넘긴다. 실행 중인 nginx가 어느 칸으로 넘기는지는 밖에서 읽을 방법이 없다(`nginx -T`도 디스크의 파일을 보여 준다). 그래서 healthy인 칸을 골라 파일과 .env에 쓰고 reload로 nginx까지 그 칸에 맞춘 뒤 배포를 다시 돌린다.
+
 | 순서 | 할 일 |
 |---|---|
-| 1 | 지금 판을 본다. 앞문 칸 파일과 COMPOSE_PROFILES가 다르면 앞문 쪽이 손님을 받는 칸이다 |
-| 2 | 앞문 칸 파일과 COMPOSE_PROFILES를 같게 맞춘다 |
-| 3 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
-| 4 | 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다 |
-| 5 | 사이트가 열리고 회복 메일이 오는지 본다 |
+| 1 | 지금 판과 두 칸의 컨테이너 상태를 본다 |
+| 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그렇면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
+| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. 이제 파일, .env, nginx가 같은 칸이다 |
+| 4 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
+| 5 | 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
+| 6 | 사이트가 열리고 회복 메일이 오는지 본다 |
 
 ```sh
-git rev-parse --short HEAD; grep -E '^(COMPOSE_PROFILES|O2O_TAG_)' .env; cat infra/nginx/live/active.conf; docker compose ps
-# 앞문 칸 파일이 green인데 COMPOSE_PROFILES가 blue였다면
-sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=green/' .env
+git rev-parse --short HEAD; grep -E '^(COMPOSE_PROFILES|O2O_TAG_)' .env; cat infra/nginx/live/active.conf
+docker ps -a --format '{{.Names}} {{.Status}}' | grep -E 'o2o-(backend|frontend)-(blue|green)'
+
+C=blue    # 2단계에서 고른 칸
+printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
+  $C $C $C > infra/nginx/live/active.conf
+sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env
+docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload
+
 S=<마지막 성공 커밋>
 git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
   && sh /tmp/o2o-deploy.sh $S
