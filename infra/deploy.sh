@@ -3,6 +3,7 @@
 # GitHub Actions의 deploy.yml이 Run Command로 부른다. 사람이 서버에서 손으로 불러도 같다.
 # 백엔드와 프론트는 blue와 green 두 칸이고 .env의 COMPOSE_PROFILES가 켜진 칸이다(compose.server.yaml 머리).
 # 새 판이 healthy가 아니면 넘기지 않고 새 칸만 지운다. 손님은 그동안 켜진 칸에서 계속 받는다.
+# 관측 설정 파일이 바뀐 배포는 그 서비스만 다시 만든다. 앞문 설정은 폴더로 붙어 있어 reload로 반영된다.
 # 새벽 데모 초기화(infra/demo/reset.sh)와 같은 잠금을 잡아 둘이 동시에 백엔드를 다시 켜지 않는다.
 #
 # 이 파일은 실행 중에 자기 커밋을 바꾼다. 셸은 스크립트를 읽어 가며 실행하므로
@@ -43,6 +44,25 @@ use_color() {
 reload_nginx() { docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload; }
 # 칸이 아닌 서비스(mysql, nginx, 관측). 켜진 칸의 서비스 목록에서 칸 둘을 뺀다
 others() { docker compose config --services | grep -v -E '^(backend|frontend)-(blue|green)$'; }
+# 두 커밋 사이에 바뀐 설정 파일을 붙인 서비스. 파일 하나를 붙인 컨테이너는 그때의 파일을 붙잡아
+# git이 바꿔 끼운 새 파일을 못 본다. 그래서 다시 만든다. 앞문은 폴더로 붙여 reload로 읽고, 칸은 새로 띄우므로 뺀다
+changed_services() {
+  files=$(git diff --name-only "$1" "$2")
+  [ -n "$files" ] || return 0
+  for c in $(docker compose ps -q); do
+    svc=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$c")
+    case "$svc" in nginx|backend-*|frontend-*) continue ;; esac
+    for src in $(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}} {{end}}{{end}}' "$c"); do
+      if echo "$files" | grep -qx "${src#"$PWD"/}"; then echo "$svc"; break; fi
+    done
+  done
+}
+refresh() {
+  svcs=$(changed_services "$1" "$2")
+  [ -n "$svcs" ] || return 0
+  log "설정 파일이 바뀌어 다시 만든다: $(echo $svcs)"
+  docker compose up -d --wait --wait-timeout 300 --no-deps --force-recreate $svcs
+}
 
 exec 9>/run/o2o-ops.lock
 flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
@@ -67,6 +87,7 @@ if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
   timeout 300 docker compose pull -q "backend-$IDLE" "frontend-$IDLE" &&
   docker compose up -d --wait --wait-timeout 300 --no-deps "backend-$IDLE" "frontend-$IDLE" &&
   docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+  refresh "$PREV_SHA" "$SHA" &&
   # 2. 앞문을 넘긴다. 설정 검사가 실패하면 넘기지 않는다
   use_color "$IDLE" &&
   reload_nginx; then
@@ -79,6 +100,7 @@ else
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
     docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+    refresh "$SHA" "$PREV_SHA" &&
     reload_nginx; then
     log "정리 끝"
   else

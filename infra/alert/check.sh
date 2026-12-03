@@ -138,7 +138,7 @@ case "$last" in
 esac
 
 # 인증서는 도커 볼륨 안에 있어 파일 대신 Nginx 응답에서 읽는다. 갱신은 만료 30일 전부터 매일 시도하므로 20일이면 열흘 연속 실패다
-domain=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/nginx/server.conf 2>/dev/null)
+domain=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/nginx/server/server.conf 2>/dev/null)
 end=$(timeout 10 openssl s_client -connect "$CERT_ADDR" -servername "$domain" < /dev/null 2>/dev/null \
   | openssl x509 -noout -enddate 2>/dev/null)
 if [ -n "$domain" ] && [ -n "$end" ]; then

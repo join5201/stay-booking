@@ -114,10 +114,11 @@ services:
 
   nginx:
     volumes: !override
-      - ./infra/nginx/server.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./infra/nginx/o2o-proxy.conf:/etc/nginx/o2o/o2o-proxy.conf:ro
-      # 켜진 칸 파일. 파일이 아니라 폴더를 붙인다. deploy.sh가 새 파일로 바꿔 끼워도 컨테이너가 새 내용을 본다
-      - ./infra/nginx/live:/etc/nginx/o2o/live:ro
+      # 파일이 아니라 폴더를 붙인다. 파일 하나를 붙이면 컨테이너는 그때의 파일을 붙잡아, git이나 deploy.sh가
+      # 새 파일로 바꿔 끼운 뒤 reload해도 옛 내용을 읽는다. 폴더는 바꿔 끼운 새 파일이 보인다
+      - ./infra/nginx/server:/etc/nginx/conf.d:ro
+      # o2o-proxy.conf와 켜진 칸 파일(live/active.conf)
+      - ./infra/nginx:/etc/nginx/o2o:ro
       - certbot-conf:/etc/letsencrypt:ro
       - certbot-www:/var/www/certbot:ro
     # 백엔드와 프론트는 칸이 바뀌므로 기다리지 않는다. 안 떠 있으면 502를 내다가 뜨면 붙는다
