@@ -10,12 +10,19 @@ discovery.docker "o2o" {
   }
 }
 
-// Grafana에서 {service="backend"}로 고르도록 compose 서비스 이름을 라벨로 옮긴다
+// Grafana에서 {service="backend"}로 고르도록 compose 서비스 이름을 라벨로 옮긴다.
+// 백엔드와 프론트는 blue와 green 칸(compose.server.yaml)이라 칸 이름을 떼어 service에, 칸은 color에 둔다
 discovery.relabel "o2o" {
   targets = []
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "(.+?)(-blue|-green)?"
     target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = ".+-(blue|green)"
+    target_label  = "color"
   }
 }
 
