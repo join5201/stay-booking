@@ -46,8 +46,18 @@ use_color() {
     mv infra/nginx/live/active.conf.new infra/nginx/live/active.conf
 }
 reload_nginx() { docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload; }
-# 칸이 아닌 서비스(mysql, nginx, 관측). 켜진 칸의 서비스 목록에서 칸 둘을 뺀다
-others() { docker compose config --services | grep -v -E '^(backend|frontend)-(blue|green)$'; }
+# 칸도 앞문도 아닌 서비스(mysql, 관측). 켜진 칸의 서비스 목록에서 칸 둘과 nginx를 뺀다
+others() { docker compose config --services | grep -v -E '^((backend|frontend)-(blue|green)|nginx)$'; }
+# 나머지를 새 정의로 맞춘다. 앞문은 healthy를 기다리지 않는다. 앞문 healthcheck는 /를 부르는데,
+# 넘기기 전의 /는 켜진 칸으로 간다. 켜진 칸이 죽어 고친 판을 배포할 때 이것을 기다리면 새 칸까지 지우고 실패한다.
+# 앞문은 띄우기만 하고, 넘기기 직전의 설정 검사(nginx -t)로 본다
+others_up() {
+  docker compose up -d --no-deps nginx || return 1
+  # 다시 만들어졌으면 reload가 쓸 pid 파일이 생길 때까지
+  for _ in $(seq 1 10); do docker compose exec -T nginx test -f /var/run/nginx.pid && break; sleep 1; done
+  s=$(others)
+  [ -z "$s" ] || docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $s
+}
 # 두 커밋 사이에 바뀐 설정 파일을 붙인 서비스. 파일 하나를 붙인 컨테이너는 그때의 파일을 붙잡아
 # git이 바꿔 끼운 새 파일을 못 본다. 그래서 다시 만든다. 앞문은 폴더로 붙여 reload로 읽고, 칸은 새로 띄우므로 뺀다
 changed_services() {
@@ -90,7 +100,7 @@ if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
   set_tag "$IDLE" "$TAG" &&
   timeout 300 docker compose pull -q "backend-$IDLE" "frontend-$IDLE" &&
   docker compose up -d --wait --wait-timeout 300 --no-deps "backend-$IDLE" "frontend-$IDLE" &&
-  docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $(others) &&
+  others_up &&
   refresh "$PREV_SHA" "$SHA" &&
   # 2. 앞문을 넘긴다. 설정 검사가 실패하면 넘기지 않는다
   use_color "$IDLE" &&
@@ -103,7 +113,7 @@ else
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
-    docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $(others) &&
+    others_up &&
     refresh "$SHA" "$PREV_SHA" &&
     reload_nginx; then
     log "정리 끝"
