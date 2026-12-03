@@ -18,7 +18,7 @@
 # 이번에 읽지 못한 범주는 회복으로 보지 않는다. 새벽 초기화의 25~30초 끊김은 보통 1분 주기에 한 번만 걸려 메일이 가지 않는다.
 # 백엔드와 프론트는 켜진 칸(.env의 COMPOSE_PROFILES)만 본다. 키에 칸 이름이 붙는다(container-backend-green).
 # 앞 실행이 도커 호출로 25초 넘게 늦게 읽으면 두 번 잡혀 장애와 회복 메일이 짝으로 갈 수 있다(infra/runbook.md 3절).
-# 끝까지 돌고 보내기도 실패하지 않았으면 CloudWatch O2O/Alert Heartbeat에 1을 남긴다. 이 신호가 5분 끊기면
+# 끝까지 돌고 보내기도 실패하지 않았으면 CloudWatch O2O/Alert Heartbeat에 1을 남긴다. 이 신호가 4분 연속 비면
 # CloudWatch 경보 o2o-alert-heartbeat가 메일을 보낸다. 이 스크립트가 멈추거나 메일을 못 보내는 것을 바깥에서 잡는다.
 #
 # 실행 예시 (서버 /opt/o2o)
@@ -33,7 +33,7 @@
 #   2026-12-02T06:01:00Z 주제 주소를 못 구함
 #     aws sts가 실패했다. 서버 역할이나 네트워크를 본다. O2O_ALERT_TOPIC_ARN으로 직접 줄 수도 있다
 #   2026-12-02T06:01:00Z 신호 보내기 실패 (cloudwatch put-metric-data, 권한 o2o-put-heartbeat)
-#     서버 역할 인라인 정책 o2o-put-heartbeat를 본다. 5분 뒤 o2o-alert-heartbeat 경보 메일이 온다
+#     서버 역할 인라인 정책 o2o-put-heartbeat를 본다. 약 5분 반 뒤 o2o-alert-heartbeat 경보 메일이 온다
 set -u
 
 cd "$(dirname "$0")/../.."

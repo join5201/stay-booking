@@ -1,7 +1,7 @@
 # 장애 대응서
 
 최초 작성: 2026-12-02
-최종 갱신: 2026-12-03 (2, 3, 4, 5절 블루 그린)
+최종 갱신: 2026-12-03 (2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
 
 알림 메일을 받았을 때 무엇을 보고 어떻게 고치는지 적는다. 메일 제목의 키로 2절의 같은 이름 절을 찾는다.
 
@@ -72,7 +72,7 @@ C=$(sed -n 's/^COMPOSE_PROFILES=//p' .env); echo $C
 | job-demo-reset | 새벽 데모 초기화가 실패했거나 돌지 않았다 |
 | cert-days | 인증서 만료가 20일 안이다 |
 | site-https | 공개 주소로 들어와도 응답이 없다 |
-| o2o-alert-heartbeat | 확인 스크립트의 신호가 5분 끊겼다 |
+| o2o-alert-heartbeat | 확인 스크립트의 신호가 4분 연속 비었다 |
 | o2o-server-down | EC2 상태 검사가 2분 연속 실패했다 |
 | 예산 | 이번 달 8달러를 넘었거나 10달러를 넘을 예측이다 |
 
@@ -167,7 +167,9 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://o2o-stay.duckdns.org/
 
 ### o2o-alert-heartbeat
 
-확인 스크립트가 5분 동안 끝까지 돌지 못했거나, 돌았지만 메일 보내기가 실패하고 있다. 로그의 보내기 실패나 신호 보내기 실패 줄로 갈린다. 권한은 서버 역할의 인라인 정책 o2o-publish-alerts와 o2o-put-heartbeat다.
+확인 스크립트가 4분 연속 끝까지 돌지 못했거나, 돌았지만 메일 보내기가 실패하고 있다. 로그의 보내기 실패나 신호 보내기 실패 줄로 갈린다. 권한은 서버 역할의 인라인 정책 o2o-publish-alerts와 o2o-put-heartbeat다.
+
+2026-12-03에 cron을 꺼 신호를 끊어 봤다. 끊고 ALARM 메일까지 5분 25초, 다시 켜고 OK 메일까지 2분 26초였다. 멈춘 시각이 분 경계 어디냐에 따라 ALARM까지 약 4분 반에서 5분 반이다.
 
 ```sh
 systemctl status crond
@@ -302,19 +304,21 @@ site-https는 AWS 안에서 나갔다 들어오므로 방문자 쪽에서 시드
 
 무료 요금제는 2027-04-26이나 크레딧 소진 중 먼저 오는 때에 끝나고 계정이 정지된다. 모든 장애 메일이 SNS 구독 하나로 가므로 구독이 해지되면 Budgets 메일 말고는 오지 않는다.
 
-## 7. 알림 설정 위치
+## 7. 알림 설정 위치 (2026-12-03 신호 경보 판정 방식)
 
 | 자원 | 이름 | 설정 |
 |---|---|---|
 | SNS 주제 | o2o-alerts | 메일 구독 하나 |
 | CloudWatch 경보 | o2o-server-down | StatusCheckFailed, 1분 두 번 중 두 번 |
-| CloudWatch 경보 | o2o-alert-heartbeat | Heartbeat 합계 1 미만, 1분 다섯 번 중 다섯 번 |
+| CloudWatch 경보 | o2o-alert-heartbeat | Heartbeat 합계 1 미만, 1분 네 번 중 네 번, 벽시계 구간 |
 | Budgets | o2o-monthly-usage | 월 10달러, 실제 80%, 예측 100% |
 | IAM 인라인 정책 | o2o-publish-alerts | o2o-alerts에 Publish만 |
 | IAM 인라인 정책 | o2o-put-heartbeat | O2O/Alert에 PutMetricData만 |
 | cron | /etc/cron.d/ | o2o-alert, o2o-demo-reset, o2o-certbot-renew |
 
 SNS와 두 경보는 시드니에, Budgets와 IAM은 전역에 있다. 두 경보는 데이터가 없으면 장애로 본다. 두 IAM 정책은 서버 역할 o2o-ec2-role에 붙어 있고, 예산은 크레딧 차감 전 금액이다.
+
+신호 경보는 벽시계 구간(WallClockWindow)으로 판정한다. 기본값인 미끄러지는 구간은 데이터가 없을 때 더 과거의 정상 값을 찾아 OK를 유지해서, 5분 중 5분 설정인데 실제로는 끊고 11분 22초 뒤에 울렸다(AWS 문서 alarms-and-missing-data). 벽시계 구간은 기간 x 횟수만큼만 본다(AWS 문서 alarm-evaluation-window).
 
 ### 설치와 설치 확인
 
@@ -328,7 +332,8 @@ printf '%s\n' '# 서버 상태를 1분마다 보고 장애와 회복을 메일�
 # PC에서 신호 경보. <주제 ARN>은 aws sns list-topics로 본다
 aws cloudwatch put-metric-alarm --profile o2o --region ap-southeast-2 --alarm-name o2o-alert-heartbeat \
   --namespace O2O/Alert --metric-name Heartbeat --statistic Sum --period 60 \
-  --evaluation-periods 5 --datapoints-to-alarm 5 --threshold 1 --comparison-operator LessThanThreshold \
+  --evaluation-periods 4 --datapoints-to-alarm 4 --evaluation-window 'WallClockWindow={}' \
+  --threshold 1 --comparison-operator LessThanThreshold \
   --treat-missing-data breaching --alarm-actions <주제 ARN> --ok-actions <주제 ARN>
 ```
 
