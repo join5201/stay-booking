@@ -29,6 +29,10 @@ SHA=$1
 TAG=${2:-$(printf %.7s "$SHA")}
 cd /opt/o2o
 
+# 칸이 아닌 서비스(mysql, nginx, 관측)는 이미 떠 있어 보통 몇 초다. 120초면 고장이다.
+# 최악 합계(잠금 900, 받기 300, 칸 기동 300, 이 대기 120씩 넷)를 Run Command 2400초 안에 둔다(deploy.yml)
+WAIT_OTHERS=120
+
 log() { echo "$(date -u +%FT%TZ) $*"; }
 upper() { echo "$1" | tr a-z A-Z; }
 tag_of() { sed -n "s/^O2O_TAG_$(upper "$1")=//p" .env; }
@@ -61,7 +65,7 @@ refresh() {
   svcs=$(changed_services "$1" "$2")
   [ -n "$svcs" ] || return 0
   log "설정 파일이 바뀌어 다시 만든다: $(echo $svcs)"
-  docker compose up -d --wait --wait-timeout 300 --no-deps --force-recreate $svcs
+  docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps --force-recreate $svcs
 }
 
 exec 9>/run/o2o-ops.lock
@@ -86,7 +90,7 @@ if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
   set_tag "$IDLE" "$TAG" &&
   timeout 300 docker compose pull -q "backend-$IDLE" "frontend-$IDLE" &&
   docker compose up -d --wait --wait-timeout 300 --no-deps "backend-$IDLE" "frontend-$IDLE" &&
-  docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+  docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $(others) &&
   refresh "$PREV_SHA" "$SHA" &&
   # 2. 앞문을 넘긴다. 설정 검사가 실패하면 넘기지 않는다
   use_color "$IDLE" &&
@@ -99,7 +103,7 @@ else
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
-    docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+    docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $(others) &&
     refresh "$SHA" "$PREV_SHA" &&
     reload_nginx; then
     log "정리 끝"
