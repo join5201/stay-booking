@@ -22,7 +22,7 @@
 #   잠금 대기 900초 초과
 #     초기화나 다른 배포가 끝나지 않았다. /var/log/o2o-demo-reset.log를 본다
 #   .env의 COMPOSE_PROFILES가 blue나 green이 아니다
-#     켜진 칸을 모르면 어느 칸에 새 판을 띄울지 모른다. infra/runbook.md 7절대로 .env를 고친다
+#     켜진 칸을 모르면 어느 칸에 새 판을 띄울지 모른다. infra/runbook.md 4절의 칸 줄대로 .env를 고친다
 set -eu
 
 SHA=$1

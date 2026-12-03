@@ -1,7 +1,7 @@
 # 장애 대응서
 
 최초 작성: 2026-12-02
-최종 갱신: 2026-12-02
+최종 갱신: 2026-12-03 (2, 3, 4, 5절 블루 그린)
 
 알림 메일을 받았을 때 무엇을 보고 어떻게 고치는지 적는다. 메일 제목의 키로 2절의 같은 이름 절을 찾는다.
 
@@ -10,7 +10,7 @@
 | 1. 알림 구성 | 누가 무엇을 보는지 알고 싶을 때 |
 | 2. 메일을 받았을 때 | 장애 메일을 받았을 때 |
 | 3. 알림이 아닌 정상 경고 | 로그에 경고가 있는데 메일은 없을 때 |
-| 4. 배포가 중간에 끊겼을 때 | 배포 작업이 시간 초과로 끝났을 때 |
+| 4. 배포 | 배포가 무엇을 하는지 알거나, 배포가 실패하거나 시간 초과로 끝났을 때 |
 | 5. DB 백업과 복원 확인 | DB를 되살리거나 백업을 확인할 때 |
 | 6. 알려진 위험과 한계 | 알림이 보지 않는 것을 알고 싶을 때 |
 | 7. 알림 설정 위치 | 경보나 권한을 고치거나 처음 설치할 때 |
@@ -51,15 +51,21 @@ grep -H . /var/lib/o2o-alert/*               # 키: 연속 횟수와 보냄 표�
 O2O_ALERT_DRY=1 sh infra/alert/check.sh      # 보내지 않고 지금 보낼 것을 찍는다. 상태는 안 바꾼다
 ```
 
-## 2. 메일을 받았을 때
+## 2. 메일을 받았을 때 (2026-12-03 칸 이름)
 
-**메일 제목의 키 앞부분이 범주다. 같은 장애로 메일이 둘 올 수 있다.** 백엔드가 죽으면 container-backend와 prom-O2OBackendDown이, 서버가 죽으면 o2o-server-down과 o2o-alert-heartbeat가 같이 온다.
+**메일 제목의 키 앞부분이 범주다. 같은 장애로 메일이 둘 올 수 있다.** 백엔드가 죽으면 container-backend-blue(켜진 칸이 green이면 green)와 prom-O2OBackendDown이, 서버가 죽으면 o2o-server-down과 o2o-alert-heartbeat가 같이 온다.
+
+백엔드와 프론트는 blue와 green 두 칸이고, 손님을 받는 켜진 칸은 .env의 COMPOSE_PROFILES다(4절). 아래 명령의 `$C`가 그 칸이다.
+
+```sh
+C=$(sed -n 's/^COMPOSE_PROFILES=//p' .env); echo $C
+```
 
 | 키 | 뜻 |
 |---|---|
 | docker | 도커 데몬이 응답하지 않는다 |
 | compose | compose 서비스 목록을 못 읽는다 |
-| container-서비스 | 컨테이너가 없거나 멈췄거나 unhealthy다 |
+| container-서비스 | 컨테이너가 없거나 멈췄거나 unhealthy다. 백엔드와 프론트는 칸 이름이 붙는다(container-backend-green) |
 | memory-available | 메모리 여유가 150MiB 미만이다 |
 | memory-swap | 스왑 사용이 1024MiB를 넘었다 |
 | prom-경보 이름 | Prometheus 경보가 켜졌다 |
@@ -91,15 +97,15 @@ docker compose config --quiet && echo ok
 
 ### container-서비스
 
-그 컨테이너가 없거나 running이 아니거나 unhealthy다. 백엔드의 healthy에는 DB 연결이 들어 있다.
+그 컨테이너가 없거나 running이 아니거나 unhealthy다. 백엔드의 healthy에는 DB 연결이 들어 있다. 확인 스크립트는 켜진 칸만 본다. 배포 중 꺼진 칸에 뜬 새 판은 보지 않는다.
 
 ```sh
-docker compose ps -a                         # 상태
-docker compose logs --tail 100 backend       # 원인
-docker compose up -d --wait backend          # 다시 띄우기
+docker compose ps -a                              # 상태
+docker compose logs --tail 100 backend-$C         # 원인
+docker compose up -d --wait backend-$C            # 다시 띄우기
 ```
 
-새 이미지가 원인이면 4절 배포가 중간에 끊겼을 때의 명령으로 이전 판에 맞춘다.
+새 이미지가 원인이면 4절의 손 배포로 이전 판에 맞춘다.
 
 ### memory-available, memory-swap
 
@@ -184,7 +190,7 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 
 이번 달 크레딧 차감 전 사용액이 8달러를 넘었거나 10달러를 넘을 것으로 예측된다. 계정은 무료 요금제라 청구액은 0이고 크레딧이 줄어든다. Cost Explorer에서 서비스별로 늘어난 것을 찾는다.
 
-## 3. 알림이 아닌 정상 경고
+## 3. 알림이 아닌 정상 경고 (2026-12-03 배포 행)
 
 **아래는 고치지 않기로 한 동작이다.** 메일이 오지 않고 로그에만 남는다.
 
@@ -192,35 +198,75 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 |---|---|---|
 | 백엔드 WARN 둘, ERROR 하나 | 04:00 | 초기화가 지운 DB를 옛 백엔드가 만난다 |
 | job-demo-reset 실패 한 번 | 04:00 | 초기화 도중이라 로그 끝이 아직 끝이 아니다 |
-| container-backend 실패 한 번 | 04:00, 배포 | 백엔드를 새로 띄운다 |
-| Nginx 502, 25~30초 | 배포 | 백엔드를 새로 띄운다 |
+| container-backend-칸 실패 한 번 | 04:00 | 초기화가 켜진 칸의 백엔드를 새로 띄운다 |
+| Nginx 502, 25~30초 | 04:00 | 같은 까닭. 배포는 새 판이 healthy가 된 뒤 넘기므로 502가 없다 |
+| 요청 한 건 연결 끊김 | 배포의 넘김 순간 | HTTP/1.1로 연결을 다시 쓰는 스크립트만 난다. 브라우저(HTTP/2)는 안 난다. 4절 |
+| 회복 container-backend-칸 | 배포 뒤 | 장애 중이던 칸을 배포가 내리면 그 키는 회복으로 끝난다 |
 | Alloy could not transfer logs | 10분마다 | 소켓 프록시가 연결을 끊고 Alloy가 잇는다 |
 | Loki 거절 | Alloy 재기동 뒤 2분 | 이미 보낸 시간대를 다시 보낸다 |
 | 같은 제목 메일이 한 대화로 묶임 | Gmail | Gmail의 대화 묶기다 |
 
-초기화는 약 35초, 배포 끊김은 30초 안이라 1분 주기 검사에 보통 한 번만 걸리고 두 번 연속 조건을 넘지 않는다. 다만 검사가 상태를 읽는 시각은 앞선 도커 호출만큼 늦어진다. 앞 검사가 25초 넘게 늦으면 두 번 잡혀 04:00 무렵이나 배포 중에 장애 메일이 오고 1~2분 뒤 회복 메일이 온다. 이 짝은 정상이다. 실패한 만료 스캔은 다음 주기에 다시 돌고, Alloy와 Loki 쪽에서 빠지는 로그는 없다. 묶인 메일은 각각 따로 왔다.
+초기화는 약 35초라 1분 주기 검사에 보통 한 번만 걸리고 두 번 연속 조건을 넘지 않는다. 다만 검사가 상태를 읽는 시각은 앞선 도커 호출만큼 늦어진다. 앞 검사가 25초 넘게 늦으면 두 번 잡혀 04:00 무렵에 장애 메일이 오고 1~2분 뒤 회복 메일이 온다. 이 짝은 정상이다. 실패한 만료 스캔은 다음 주기에 다시 돌고, Alloy와 Loki 쪽에서 빠지는 로그는 없다. 묶인 메일은 각각 따로 왔다.
 
 **메일 아래의 구독 해지 링크는 누르지 않는다.** 누르면 알림이 더 오지 않고, 다시 구독해 확인 메일을 눌러야 한다.
 
-## 4. 배포가 중간에 끊겼을 때
+## 4. 배포 (2026-12-03 블루 그린)
 
-**배포는 SSM Run Command가 2400초 안에 끝내지 못하면 서버의 infra/deploy.sh를 중간에 끊는다.** 서버 쪽 최악은 2100초(잠금 900초, 받기와 기동 300초씩을 새 판과 되돌린 판에서 두 번)라 보통은 닿지 않는다. 끊기면 코드, .env 태그, 컨테이너가 서로 다른 판일 수 있다.
+**백엔드와 프론트는 blue와 green 두 칸이다. 배포는 꺼진 칸에 새 판을 띄워 healthy를 확인한 뒤 앞문(Nginx)을 한 번에 넘긴다.** main에 병합하면 GitHub Actions가 이미지를 굽고 SSM Run Command로 서버의 infra/deploy.sh를 부른다.
+
+| 순서 | deploy.sh가 하는 일 | 실패하면 |
+|---|---|---|
+| 1 | 코드를 새 커밋으로 바꾸고 꺼진 칸의 태그를 새 판으로 | 아래 되돌리기 |
+| 2 | 꺼진 칸에 새 이미지를 받아 띄우고 healthy를 기다림 | 같음. 손님은 켜진 칸 그대로 |
+| 3 | 칸이 아닌 서비스를 새 정의로 맞추고, 설정 파일이 바뀐 관측 서비스만 다시 만듦 | 같음 |
+| 4 | 앞문의 칸 파일을 새 칸으로 쓰고 설정 검사 뒤 reload | 같음 |
+| 5 | .env의 COMPOSE_PROFILES를 새 칸으로 | |
+| 6 | 옛 칸이 받던 요청이 끝나길 최대 60초 기다린 뒤 옛 칸을 지움 | |
+
+되돌리기는 앞문 칸 파일을 켜진 칸으로 두고, 꺼진 칸을 지우고, 코드와 태그를 이전 판으로 돌린다. 로그 끝이 정리 끝이면 사이트는 끊기지 않았다. 정리도 실패면 아래 손 배포로 맞춘다.
+
+서버 .env의 칸 줄은 셋이다. COMPOSE_PROFILES는 deploy.sh만 바꾼다.
+
+| 줄 | 뜻 |
+|---|---|
+| COMPOSE_PROFILES=green | 손님을 받는 칸. docker compose up과 ps가 이 칸만 본다 |
+| O2O_TAG_BLUE=<커밋 앞 7자리> | blue 칸의 이미지 판 |
+| O2O_TAG_GREEN=<커밋 앞 7자리> | green 칸의 이미지 판. 꺼진 칸에는 지난 판이 남는다 |
+
+앞문이 어느 칸으로 넘기는지는 infra/nginx/live/active.conf에 있다. 저장소에 없고 deploy.sh와 infra/certbot/init.sh가 쓴다. 앞문은 infra/nginx/server와 infra/nginx를 폴더로 붙여 이 파일이 바뀌면 reload만으로 읽는다.
+
+```sh
+grep -E '^(COMPOSE_PROFILES|O2O_TAG_)' .env      # 켜진 칸과 칸별 판
+cat infra/nginx/live/active.conf                 # 앞문이 넘기는 칸. 위 COMPOSE_PROFILES와 같아야 한다
+docker compose ps
+```
+
+2026-12-03 서버 실측에서 넘김 하나는 32~45초였다. 그동안 브라우저(HTTP/2)로 0.1초마다 보낸 요청 414건과 585건이 하나도 실패하지 않았다. 두 칸이 같이 뜬 30초 남짓 동안 available이 200MB대까지 내려간다.
+
+HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같은 스크립트, 감시 도구)는 넘김 순간 한 건이 연결 끊김으로 실패할 수 있다. reload가 옛 일꾼의 쉬는 연결을 닫을 때 그 연결로 보낸 요청이다. 같은 실측에서 468건 중 한 건이었다. 그런 클라이언트에는 재시도를 넣는다.
+
+### 배포가 중간에 끊겼을 때
+
+**배포는 SSM Run Command가 2400초 안에 끝내지 못하면 서버의 infra/deploy.sh를 중간에 끊는다.** 끊기면 코드, .env의 칸 줄, 앞문 칸 파일, 컨테이너가 서로 다른 판일 수 있다.
 
 | 순서 | 할 일 |
 |---|---|
-| 1 | 지금 판을 본다 |
-| 2 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
-| 3 | 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다 |
-| 4 | 사이트가 열리고 회복 메일이 오는지 본다 |
+| 1 | 지금 판을 본다. 앞문 칸 파일과 COMPOSE_PROFILES가 다르면 앞문 쪽이 손님을 받는 칸이다 |
+| 2 | 앞문 칸 파일과 COMPOSE_PROFILES를 같게 맞춘다 |
+| 3 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
+| 4 | 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다 |
+| 5 | 사이트가 열리고 회복 메일이 오는지 본다 |
 
 ```sh
-git rev-parse --short HEAD; grep O2O_IMAGE_TAG .env; docker compose ps
-C=<마지막 성공 커밋>
-git fetch -q origin $C && git show $C:infra/deploy.sh > /tmp/o2o-deploy.sh \
-  && sh /tmp/o2o-deploy.sh $C
+git rev-parse --short HEAD; grep -E '^(COMPOSE_PROFILES|O2O_TAG_)' .env; cat infra/nginx/live/active.conf; docker compose ps
+# 앞문 칸 파일이 green인데 COMPOSE_PROFILES가 blue였다면
+sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=green/' .env
+S=<마지막 성공 커밋>
+git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
+  && sh /tmp/o2o-deploy.sh $S
 ```
 
-## 5. DB 백업과 복원 확인
+## 5. DB 백업과 복원 확인 (2026-12-03 칸 이름)
 
 **DB는 데모 데이터이고 매일 04:00에 처음 상태로 돌아가서 정기 백업은 두지 않는다.** 백업과 복원 절차는 2026-12-02에 서버에서 확인했다. 같은 MySQL 안의 임시 DB에 복원하고 표마다 행 수와 CHECKSUM TABLE이 같은지 봤다. 표 13개, 백업 0.4초 84KB, 복원 1.1초, 다름 0개였다.
 
@@ -238,7 +284,7 @@ my -e "CHECKSUM TABLE o2o.booking, o2o_restore_test.booking" # 표마다 비교
 my -e "DROP DATABASE o2o_restore_test"
 ```
 
-원래 DB로 되돌리려면 `docker compose stop backend` 뒤 원래 DB를 지우고 다시 만들어 백업을 부어 넣고 백엔드를 띄운다. 데모 데이터만 필요하면 infra/demo/reset.sh가 같은 일을 한다.
+원래 DB로 되돌리려면 `docker compose stop backend-$C`(2절의 켜진 칸) 뒤 원래 DB를 지우고 다시 만들어 백업을 부어 넣고 백엔드를 띄운다. 데모 데이터만 필요하면 infra/demo/reset.sh가 같은 일을 한다.
 
 ## 6. 알려진 위험과 한계
 
