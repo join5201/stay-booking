@@ -19,6 +19,8 @@
 #     새 이미지를 못 받았거나 healthy가 되지 않았거나 앞문 설정 검사가 실패했다. 사이트는 끊기지 않았다
 #   정리도 실패
 #     앞문이나 DB 정의를 이전 판으로 못 돌렸다. docker compose ps와 logs로 본다
+#   옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다 (종료 코드 0)
+#     배포는 끝났다. 60초 넘게 걸린 요청 몇 개가 끊겼을 수 있다
 #   잠금 대기 900초 초과
 #     초기화나 다른 배포가 끝나지 않았다. /var/log/o2o-demo-reset.log를 본다
 #   .env의 COMPOSE_PROFILES가 blue나 green이 아니다
@@ -125,11 +127,18 @@ else
 fi
 
 # 3. 옛 칸이 받던 요청을 마칠 때까지 기다린다. reload 뒤 옛 nginx 일꾼은 하던 요청을 끝내고서야 나간다
+# 60초를 넘기면 남은 요청을 끊고 내린다. 이 앱의 요청은 짧은 API 호출이라 넘길 일이 드물고,
+# 2GB 서버에 두 칸을 남겨 두면 여유 메모리가 경보 기준(150MiB) 가까이 내려간다
+drained=0
 for i in $(seq 1 60); do
-  docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"' || break
+  if ! docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"'; then drained=1; break; fi
   sleep 1
 done
-log "옛 칸 요청 정리 ${i}초"
+if [ "$drained" = 1 ]; then
+  log "옛 칸 요청 정리 ${i}초"
+else
+  log "옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다"
+fi
 
 # 4. 옛 칸을 내린다. 2GB 서버라 두 칸을 계속 띄워 두지 않는다
 docker compose rm -s -f "backend-$ACTIVE" "frontend-$ACTIVE"
