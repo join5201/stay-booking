@@ -43,6 +43,13 @@ docker compose run --rm --entrypoint sh certbot -c \
    -keyout $LIVE/privkey.pem -out $LIVE/fullchain.pem 2>/dev/null"
 
 echo "2/4 앱과 nginx 기동"
+# 앞문은 켜진 칸 파일이 있어야 뜬다. 처음이면 .env의 COMPOSE_PROFILES 칸으로 만든다. 그 뒤로는 deploy.sh가 쓴다
+if [ ! -f infra/nginx/live/active.conf ]; then
+  COLOR=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
+  mkdir -p infra/nginx/live
+  printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
+    "$COLOR" "$COLOR" "$COLOR" > infra/nginx/live/active.conf
+fi
 docker compose up -d --wait
 
 echo "3/4 Let's Encrypt 발급"

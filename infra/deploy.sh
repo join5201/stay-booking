@@ -1,7 +1,8 @@
 #!/bin/sh
-# 서버를 한 커밋의 판으로 바꾸고, 새 판이 healthy가 아니면 이전 판으로 되돌린다 (이슈 250 여섯째 줄)
+# 서버를 한 커밋의 판으로 바꾼다. 꺼진 칸에 새 판을 띄워 healthy를 확인한 뒤 앞문을 한 번에 넘긴다 (이슈 250 아홉째 줄)
 # GitHub Actions의 deploy.yml이 Run Command로 부른다. 사람이 서버에서 손으로 불러도 같다.
-# 코드는 그 커밋으로, 이미지는 서버 .env의 O2O_IMAGE_TAG를 그 태그로 바꿔 ECR에서 받는다.
+# 백엔드와 프론트는 blue와 green 두 칸이고 .env의 COMPOSE_PROFILES가 켜진 칸이다(compose.server.yaml 머리).
+# 새 판이 healthy가 아니면 넘기지 않고 새 칸만 지운다. 손님은 그동안 켜진 칸에서 계속 받는다.
 # 새벽 데모 초기화(infra/demo/reset.sh)와 같은 잠금을 잡아 둘이 동시에 백엔드를 다시 켜지 않는다.
 #
 # 이 파일은 실행 중에 자기 커밋을 바꾼다. 셸은 스크립트를 읽어 가며 실행하므로
@@ -13,14 +14,14 @@
 #   태그를 빼면 커밋 앞 7자리. 이미지만 다른 판으로 바꿀 때 태그를 준다
 #
 # 실패 시 출력 예시 (종료 코드 1)
-#   새 판 실패. 이전 판 85372e8 / 813c257 으로 되돌린다 ... 되돌림 끝
-#     새 이미지를 못 받았거나 healthy가 되지 않았다. 사이트는 이전 판으로 돈다
-#   되돌리기도 실패
-#     이전 판도 뜨지 않는다. docker compose ps와 logs로 본다
+#   새 판 실패. 손님은 blue 그대로. green을 지우고 코드를 85372e8 로 돌린다 ... 정리 끝
+#     새 이미지를 못 받았거나 healthy가 되지 않았거나 앞문 설정 검사가 실패했다. 사이트는 끊기지 않았다
+#   정리도 실패
+#     앞문이나 DB 정의를 이전 판으로 못 돌렸다. docker compose ps와 logs로 본다
 #   잠금 대기 900초 초과
 #     초기화나 다른 배포가 끝나지 않았다. /var/log/o2o-demo-reset.log를 본다
-#   .env에 O2O_IMAGE_TAG 줄이 없다
-#     서버 .env에 태그 줄을 넣는다. 없으면 어떤 판이 도는지 몰라 되돌릴 곳도 없다
+#   .env의 COMPOSE_PROFILES가 blue나 green이 아니다
+#     켜진 칸을 모르면 어느 칸에 새 판을 띄울지 모른다. infra/runbook.md 7절대로 .env를 고친다
 set -eu
 
 SHA=$1
@@ -28,36 +29,73 @@ TAG=${2:-$(printf %.7s "$SHA")}
 cd /opt/o2o
 
 log() { echo "$(date -u +%FT%TZ) $*"; }
+upper() { echo "$1" | tr a-z A-Z; }
+tag_of() { sed -n "s/^O2O_TAG_$(upper "$1")=//p" .env; }
+set_tag() { sed -i "s/^O2O_TAG_$(upper "$1")=.*/O2O_TAG_$(upper "$1")=$2/" .env; }
+
+# 앞문이 읽는 켜진 칸 파일. 새 파일을 쓰고 이름을 바꿔 끼운다. 반쯤 쓴 파일을 nginx가 읽지 않는다
+use_color() {
+  mkdir -p infra/nginx/live
+  printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
+    "$1" "$1" "$1" > infra/nginx/live/active.conf.new &&
+    mv infra/nginx/live/active.conf.new infra/nginx/live/active.conf
+}
+reload_nginx() { docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload; }
+# 칸이 아닌 서비스(mysql, nginx, 관측). 켜진 칸의 서비스 목록에서 칸 둘을 뺀다
+others() { docker compose config --services | grep -v -E '^(backend|frontend)-(blue|green)$'; }
 
 exec 9>/run/o2o-ops.lock
 flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
 
 PREV_SHA=$(git rev-parse HEAD)
-PREV_TAG=$(sed -n 's/^O2O_IMAGE_TAG=//p' .env)
+ACTIVE=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
+case "$ACTIVE" in
+  blue) IDLE=green ;;
+  green) IDLE=blue ;;
+  *) log ".env의 COMPOSE_PROFILES가 blue나 green이 아니다"; exit 1 ;;
+esac
+ACTIVE_TAG=$(tag_of "$ACTIVE")
+IDLE_TAG=$(tag_of "$IDLE")
 # 태그 줄이 없으면 sed 치환이 아무것도 안 바꾸고 성공해 배포가 된 척한다
-[ -n "$PREV_TAG" ] || { log ".env에 O2O_IMAGE_TAG 줄이 없다"; exit 1; }
-log "이전 $(printf %.7s "$PREV_SHA") / $PREV_TAG, 새 $(printf %.7s "$SHA") / $TAG"
+[ -n "$ACTIVE_TAG" ] && [ -n "$IDLE_TAG" ] || { log ".env에 O2O_TAG_BLUE나 O2O_TAG_GREEN 줄이 없다"; exit 1; }
+log "켜진 칸 $ACTIVE $(printf %.7s "$PREV_SHA") / $ACTIVE_TAG, 새 판 $(printf %.7s "$SHA") / $TAG 를 $IDLE 에"
 
-# 코드와 태그를 맞추고 이미지를 받아 띄운다. 하나라도 실패하면 1. 받기와 기동은 각각 300초까지
-apply() {
-  git -c advice.detachedHead=false checkout -q --detach "$1" &&
-    sed -i "s/^O2O_IMAGE_TAG=.*/O2O_IMAGE_TAG=$2/" .env &&
-    timeout 300 docker compose pull -q backend frontend &&
-    docker compose up -d --wait --wait-timeout 300 &&
-    docker compose exec -T nginx nginx -s reload
-}
-
-if apply "$SHA" "$TAG"; then
-  log "배포 끝 $TAG"
-  docker compose ps --format '{{.Service}} {{.Status}}'
-  exit 0
-fi
-
-log "새 판 실패. 이전 판 $(printf %.7s "$PREV_SHA") / $PREV_TAG 으로 되돌린다"
-if apply "$PREV_SHA" "$PREV_TAG"; then
-  log "되돌림 끝"
+# 1. 꺼진 칸에 새 판을 띄운다. 켜진 칸은 건드리지 않는다. 칸 아닌 서비스도 새 정의로 맞춘다
+use_color "$ACTIVE"
+if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
+  set_tag "$IDLE" "$TAG" &&
+  timeout 300 docker compose pull -q "backend-$IDLE" "frontend-$IDLE" &&
+  docker compose up -d --wait --wait-timeout 300 --no-deps "backend-$IDLE" "frontend-$IDLE" &&
+  docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+  # 2. 앞문을 넘긴다. 설정 검사가 실패하면 넘기지 않는다
+  use_color "$IDLE" &&
+  reload_nginx; then
+  sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$IDLE/" .env
+  log "넘김 끝. 손님은 $IDLE"
 else
-  log "되돌리기도 실패"
+  log "새 판 실패. 손님은 $ACTIVE 그대로. $IDLE 을 지우고 코드를 $(printf %.7s "$PREV_SHA") 로 돌린다"
+  if use_color "$ACTIVE" &&
+    docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
+    git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
+    set_tag "$IDLE" "$IDLE_TAG" &&
+    docker compose up -d --wait --wait-timeout 300 --no-deps $(others) &&
+    reload_nginx; then
+    log "정리 끝"
+  else
+    log "정리도 실패"
+  fi
+  docker compose ps --format '{{.Service}} {{.Status}}'
+  exit 1
 fi
+
+# 3. 옛 칸이 받던 요청을 마칠 때까지 기다린다. reload 뒤 옛 nginx 일꾼은 하던 요청을 끝내고서야 나간다
+for i in $(seq 1 60); do
+  docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"' || break
+  sleep 1
+done
+log "옛 칸 요청 정리 ${i}초"
+
+# 4. 옛 칸을 내린다. 2GB 서버라 두 칸을 계속 띄워 두지 않는다
+docker compose rm -s -f "backend-$ACTIVE" "frontend-$ACTIVE"
+log "배포 끝 $TAG ($IDLE)"
 docker compose ps --format '{{.Service}} {{.Status}}'
-exit 1

@@ -31,3 +31,6 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# 서버의 켜진 칸 파일. infra/deploy.sh가 쓴다
+infra/nginx/live/

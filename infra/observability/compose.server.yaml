@@ -35,6 +35,8 @@ services:
     restart: unless-stopped
 
   prometheus:
+    # 서버의 백엔드는 blue와 green 칸이라 backend 서비스가 없다. 대상은 두 칸의 별칭 backend:8080이다
+    depends_on: !reset {}
     command: !override
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
