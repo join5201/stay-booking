@@ -256,10 +256,10 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 | 순서 | 할 일 |
 |---|---|
 | 1 | 지금 판과 두 칸의 컨테이너 상태를 본다 |
-| 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그렇면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
-| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. 이제 파일, .env, nginx가 같은 칸이다 |
+| 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그러면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
+| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. 옛 일꾼이 하던 요청을 마칠 때까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. 안 찍히면 여기서 멈추고 `docker compose logs nginx`를 본다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
 | 4 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
-| 5 | 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
+| 5 | 3단계가 끝났을 때만 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
 | 6 | 사이트가 열리고 회복 메일이 오는지 본다 |
 
 ```sh
@@ -270,9 +270,12 @@ C=blue    # 2단계에서 고른 칸
 printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
   $C $C $C > infra/nginx/live/active.conf
 sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env
-docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload
+docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload && for i in $(seq 1 60); do
+  docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"' || { echo "앞문 맞춤 끝 ${i}초"; break; }
+  sleep 1
+done
 
-S=<마지막 성공 커밋>
+S=<마지막 성공 커밋>   # 위에서 앞문 맞춤 끝이 찍혔을 때만
 git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
   && sh /tmp/o2o-deploy.sh $S
 ```
