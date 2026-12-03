@@ -17,6 +17,8 @@
 #     80이 밖에서 안 닿는다. 보안 그룹의 80, DuckDNS의 IP가 Elastic IP와 같은지 본다
 #   too many certificates (5) already issued for this exact set of identifiers
 #     같은 이름으로 일주일에 5번을 넘겼다. 시험은 O2O_CERT_STAGING=1로 한다
+#   .env의 COMPOSE_PROFILES가 blue나 green이 아니다: ''
+#     서버 .env에 켜진 칸 줄이 없다. COMPOSE_PROFILES=blue를 넣고 다시 돌린다(compose.server.yaml 머리)
 #   3/4에서 멈추면 임시 인증서도 지워진 뒤다. 떠 있는 nginx는 그대로 돌지만 재시작하면 뜨지 못한다.
 #   원인을 고치고 이 스크립트를 다시 돌린다. 임시 인증서부터 다시 만든다
 set -eu
@@ -46,6 +48,11 @@ echo "2/4 앱과 nginx 기동"
 # 앞문은 켜진 칸 파일이 있어야 뜬다. 처음이면 .env의 COMPOSE_PROFILES 칸으로 만든다. 그 뒤로는 deploy.sh가 쓴다
 if [ ! -f infra/nginx/live/active.conf ]; then
   COLOR=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
+  # 잘못된 값으로 파일을 만들면 .env를 고쳐 다시 돌려도 위 조건이 그 파일을 남겨 계속 실패한다
+  case "$COLOR" in
+    blue|green) ;;
+    *) echo ".env의 COMPOSE_PROFILES가 blue나 green이 아니다: '$COLOR'"; exit 1 ;;
+  esac
   mkdir -p infra/nginx/live
   printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
     "$COLOR" "$COLOR" "$COLOR" > infra/nginx/live/active.conf
