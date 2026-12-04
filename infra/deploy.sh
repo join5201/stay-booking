@@ -19,6 +19,8 @@
 #     새 이미지를 못 받았거나 healthy가 되지 않았거나 앞문 설정 검사가 실패했다. 사이트는 끊기지 않았다
 #   정리도 실패
 #     앞문이나 DB 정의를 이전 판으로 못 돌렸다. docker compose ps와 logs로 본다
+#   reload 뒤 30초 안에 새 일꾼이 뜨지 않았다. 새 설정이 적용되지 않았다
+#     nginx -t는 통과했지만 적용 단계에서 실패했다. 이어서 새 판 실패와 정리로 간다. docker compose logs nginx를 본다
 #   옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다 (종료 코드 0)
 #     배포는 끝났다. 60초 넘게 걸린 요청 몇 개가 끊겼을 수 있다
 #   잠금 대기 900초 초과
@@ -47,7 +49,21 @@ use_color() {
     "$1" "$1" "$1" > infra/nginx/live/active.conf.new &&
     mv infra/nginx/live/active.conf.new infra/nginx/live/active.conf
 }
-reload_nginx() { docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload; }
+# 앞문 일꾼 번호. 정리 중인 옛 일꾼도 나온다. 조회가 실패하면 실패로 끝난다
+nginx_workers() { docker compose exec -T nginx sh -c "ps | awk '/[n]ginx: worker process/{print \$1}'"; }
+# reload는 신호만 보내고 바로 성공한다. 새 설정이 적용됐는지는 새 번호의 일꾼이 떴는지로 본다.
+# 적용이 실패하면 nginx는 옛 설정과 옛 일꾼으로 계속 돈다. 옛 번호는 OLD_WORKERS에 남겨 정리 대기에 쓴다
+reload_nginx() {
+  OLD_WORKERS=$(nginx_workers) && [ -n "$OLD_WORKERS" ] || { log "앞문 일꾼 조회 실패"; return 1; }
+  docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload || return 1
+  for _ in $(seq 1 30); do
+    now=$(nginx_workers) || { log "앞문 일꾼 조회 실패"; return 1; }
+    for p in $now; do echo "$OLD_WORKERS" | grep -qx "$p" || return 0; done
+    sleep 1
+  done
+  log "reload 뒤 30초 안에 새 일꾼이 뜨지 않았다. 새 설정이 적용되지 않았다"
+  return 1
+}
 # 칸도 앞문도 아닌 서비스(mysql, 관측). 켜진 칸의 서비스 목록에서 칸 둘과 nginx를 뺀다
 others() { docker compose config --services | grep -v -E '^((backend|frontend)-(blue|green)|nginx)$'; }
 # 나머지를 새 정의로 맞춘다. 앞문은 healthy를 기다리지 않는다. 앞문 healthcheck는 /를 부르는데,
@@ -126,19 +142,23 @@ else
   exit 1
 fi
 
-# 3. 옛 칸이 받던 요청을 마칠 때까지 기다린다. reload 뒤 옛 nginx 일꾼은 하던 요청을 끝내고서야 나간다
+# 3. 옛 칸이 받던 요청을 마칠 때까지 기다린다. reload 뒤 옛 nginx 일꾼은 하던 요청을 끝내고서야 나간다.
+# reload 전에 적어 둔 옛 일꾼 번호가 모두 사라지면 끝이다.
 # 60초를 넘기면 남은 요청을 끊고 내린다. 이 앱의 요청은 짧은 API 호출이라 넘길 일이 드물고,
 # 2GB 서버에 두 칸을 남겨 두면 여유 메모리가 경보 기준(150MiB) 가까이 내려간다
-drained=0
+drained=no
 for i in $(seq 1 60); do
-  if ! docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"'; then drained=1; break; fi
+  now=$(nginx_workers) || { drained=unknown; break; }
+  left=0
+  for p in $OLD_WORKERS; do if echo "$now" | grep -qx "$p"; then left=1; fi; done
+  [ "$left" = 1 ] || { drained=yes; break; }
   sleep 1
 done
-if [ "$drained" = 1 ]; then
-  log "옛 칸 요청 정리 ${i}초"
-else
-  log "옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다"
-fi
+case "$drained" in
+  yes) log "옛 칸 요청 정리 ${i}초" ;;
+  unknown) log "옛 칸 요청 정리 확인 실패(앞문 일꾼 조회 실패). 옛 칸을 내린다" ;;
+  *) log "옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다" ;;
+esac
 
 # 4. 옛 칸을 내린다. 2GB 서버라 두 칸을 계속 띄워 두지 않는다
 docker compose rm -s -f "backend-$ACTIVE" "frontend-$ACTIVE"
