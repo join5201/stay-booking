@@ -15,9 +15,10 @@
 #                길만 본다. 502처럼 응답이 오면 정상이고 앱은 container가 본다. Nginx가 죽었거나 도커가 응답하지 않으면 건너뛴다.
 #                Route 53 상태 확인은 알림이 us-east-1에서만 되는데 그 지역 쓰기가 조직 정책에 막혀 이것으로 대신했다
 # 같은 문제가 O2O_ALERT_NEED번 연속이면 장애를, 그 뒤 정상이면 회복을 한 번씩 보낸다. 보내기가 실패하면 다음 분에 다시 보낸다.
-# 이번에 읽지 못한 범주는 회복으로 보지 않는다. 정상 배포의 25~30초 끊김은 보통 1분 주기에 한 번만 걸려 메일이 가지 않는다.
+# 이번에 읽지 못한 범주는 회복으로 보지 않는다. 새벽 초기화의 25~30초 끊김은 보통 1분 주기에 한 번만 걸려 메일이 가지 않는다.
+# 백엔드와 프론트는 켜진 칸(.env의 COMPOSE_PROFILES)만 본다. 키에 칸 이름이 붙는다(container-backend-green).
 # 앞 실행이 도커 호출로 25초 넘게 늦게 읽으면 두 번 잡혀 장애와 회복 메일이 짝으로 갈 수 있다(infra/runbook.md 3절).
-# 끝까지 돌고 보내기도 실패하지 않았으면 CloudWatch O2O/Alert Heartbeat에 1을 남긴다. 이 신호가 5분 끊기면
+# 끝까지 돌고 보내기도 실패하지 않았으면 CloudWatch O2O/Alert Heartbeat에 1을 남긴다. 이 신호가 4분 연속 비면
 # CloudWatch 경보 o2o-alert-heartbeat가 메일을 보낸다. 이 스크립트가 멈추거나 메일을 못 보내는 것을 바깥에서 잡는다.
 #
 # 실행 예시 (서버 /opt/o2o)
@@ -32,7 +33,7 @@
 #   2026-12-02T06:01:00Z 주제 주소를 못 구함
 #     aws sts가 실패했다. 서버 역할이나 네트워크를 본다. O2O_ALERT_TOPIC_ARN으로 직접 줄 수도 있다
 #   2026-12-02T06:01:00Z 신호 보내기 실패 (cloudwatch put-metric-data, 권한 o2o-put-heartbeat)
-#     서버 역할 인라인 정책 o2o-put-heartbeat를 본다. 5분 뒤 o2o-alert-heartbeat 경보 메일이 온다
+#     서버 역할 인라인 정책 o2o-put-heartbeat를 본다. 약 5분 반 뒤 o2o-alert-heartbeat 경보 메일이 온다
 set -u
 
 cd "$(dirname "$0")/../.."
@@ -138,7 +139,7 @@ case "$last" in
 esac
 
 # 인증서는 도커 볼륨 안에 있어 파일 대신 Nginx 응답에서 읽는다. 갱신은 만료 30일 전부터 매일 시도하므로 20일이면 열흘 연속 실패다
-domain=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/nginx/server.conf 2>/dev/null)
+domain=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/nginx/server/server.conf 2>/dev/null)
 end=$(timeout 10 openssl s_client -connect "$CERT_ADDR" -servername "$domain" < /dev/null 2>/dev/null \
   | openssl x509 -noout -enddate 2>/dev/null)
 if [ -n "$domain" ] && [ -n "$end" ]; then
