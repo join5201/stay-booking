@@ -146,6 +146,9 @@ else
   if use_color "$ACTIVE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
+    # 넘기기 reload를 보낸 직후 실패했으면 nginx가 그 reload를 아직 처리 중일 수 있다. 2초 기다려 그 reload가 띄운
+    # 새 칸 일꾼까지 옛 번호로 적히게 한다. 그래야 그 일꾼을 이번 reload의 새 일꾼으로 오인하지 않고 나갈 때까지 기다린다
+    sleep 2 &&
     reload_nginx &&
     drain_old &&
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
