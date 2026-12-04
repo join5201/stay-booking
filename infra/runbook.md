@@ -257,7 +257,7 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 |---|---|
 | 1 | 지금 판과 두 칸의 컨테이너 상태를 본다 |
 | 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그러면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
-| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. 옛 일꾼이 하던 요청을 마칠 때까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. 안 찍히면 여기서 멈추고 `docker compose logs nginx`를 본다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
+| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. reload 전 일꾼 번호를 적어 두고, 새 번호의 일꾼이 뜨고(새 설정 적용) 옛 번호가 모두 사라질 때(옛 일꾼이 하던 요청을 마침)까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. `멈춤`이 찍히면 여기서 멈추고 `docker compose logs nginx`를 본다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
 | 4 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
 | 5 | 3단계가 끝났을 때만 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
 | 6 | 사이트가 열리고 회복 메일이 오는지 본다 |
@@ -270,10 +270,23 @@ C=blue    # 2단계에서 고른 칸
 printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
   $C $C $C > infra/nginx/live/active.conf
 sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env
-docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload && for i in $(seq 1 60); do
-  docker compose exec -T nginx sh -c 'ps | grep -q "[s]hutting down"' || { echo "앞문 맞춤 끝 ${i}초"; break; }
-  sleep 1
-done
+# reload는 신호만 보낸다. 새 번호의 일꾼이 떠야 새 설정이 적용된 것이고, reload 전 번호가 모두 사라져야 옛 일꾼이 다 나간 것이다
+w() { docker compose exec -T nginx sh -c "ps | awk '/[n]ginx: worker process/{print \$1}'"; }
+fit() {
+  old=$(w) && [ -n "$old" ] || { echo "멈춤: 앞문 일꾼 조회 실패"; return 1; }
+  docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload || { echo "멈춤: reload 실패"; return 1; }
+  for i in $(seq 1 60); do
+    sleep 1
+    now=$(w) || { echo "멈춤: 앞문 일꾼 조회 실패"; return 1; }
+    new=0; left=0
+    for p in $now; do echo "$old" | grep -qx "$p" || new=1; done
+    for p in $old; do if echo "$now" | grep -qx "$p"; then left=1; fi; done
+    if [ "$new" = 1 ] && [ "$left" = 0 ]; then echo "앞문 맞춤 끝 ${i}초"; return 0; fi
+  done
+  if [ "$new" = 1 ]; then echo "멈춤: 옛 일꾼이 60초 안에 안 나감"; else echo "멈춤: 새 일꾼이 안 뜸. 새 설정이 적용되지 않음"; fi
+  return 1
+}
+fit
 
 S=<마지막 성공 커밋>   # 위에서 앞문 맞춤 끝이 찍혔을 때만
 git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
