@@ -153,9 +153,9 @@ else
     exit 1
   fi
   log "새 판 실패. 손님은 $ACTIVE 그대로. $IDLE 을 지우고 코드를 $(printf %.7s "$PREV_SHA") 로 돌린다"
-  # reload 뒤에 실패했으면 앞문이 이미 새 칸으로 넘겼을 수 있다. 그 채로 새 칸을 지우면 요청이 끊긴다.
-  # 코드를 돌려 앞문 설정을 옛 판으로 만들고, 켜진 칸으로 reload가 적용되고 옛 일꾼이 다 나간 것을 확인한 뒤에만 지운다.
-  # 확인하지 못하면 두 칸을 남기고 멈춘다
+  # 여기 오는 것은 넘기기 reload 신호를 보내기 전의 실패다. 앞문은 아직 켜진 칸으로 보낸다.
+  # 다만 others_up이 앞문을 다시 만들었다면 새 판의 설정 파일로 떠 있다. 코드를 옛 판으로 돌리고 켜진 칸으로 reload해
+  # 앞문도 옛 판 설정으로 맞추고, 새 일꾼이 뜨고 옛 일꾼이 다 나간 것을 확인한 뒤에만 새 칸을 지운다. 확인하지 못하면 두 칸을 남기고 멈춘다
   if use_color "$ACTIVE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
