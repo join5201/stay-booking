@@ -17,6 +17,8 @@
 # 실패 시 출력 예시 (종료 코드 1)
 #   새 판 실패. 손님은 blue 그대로. green을 지우고 코드를 85372e8 로 돌린다 ... 정리 끝
 #     새 이미지를 못 받았거나 healthy가 되지 않았거나 앞문 설정 검사가 실패했다. 사이트는 끊기지 않았다
+#   넘기기 reload를 보냈지만 적용을 확인하지 못했다. 두 칸을 다 남기고 멈춘다 ...
+#     앞문이 어느 칸으로 보내는지 모른다. 두 칸이 다 떠 있어 손님은 받는다. 대응서 절차로 한 칸에 맞추고 다시 배포한다
 #   정리도 실패
 #     앞문이나 DB 정의를 이전 판으로 못 돌렸다. 앞문이 켜진 칸으로 돌아온 것을 확인하지 못했으면 새 칸도 지우지 않고 남겨 둔다.
 #     docker compose ps와 logs nginx로 보고 infra/runbook.md의 배포가 중간에 끊겼을 때 절차로 맞춘다
@@ -56,7 +58,10 @@ nginx_workers() { docker compose exec -T nginx sh -c "ps | awk '/[n]ginx: worker
 # 적용이 실패하면 nginx는 옛 설정과 옛 일꾼으로 계속 돈다. 옛 번호는 OLD_WORKERS에 남겨 정리 대기에 쓴다
 reload_nginx() {
   OLD_WORKERS=$(nginx_workers) && [ -n "$OLD_WORKERS" ] || { log "앞문 일꾼 조회 실패"; return 1; }
-  docker compose exec -T nginx nginx -t -q && docker compose exec -T nginx nginx -s reload || return 1
+  docker compose exec -T nginx nginx -t -q || return 1
+  # 이 줄부터는 nginx가 새 설정을 읽었을 수 있다. 실패 갈래가 이 표시로 새 칸을 지워도 되는지 가른다
+  RELOAD_SENT=1
+  docker compose exec -T nginx nginx -s reload || return 1
   for _ in $(seq 1 30); do
     now=$(nginx_workers) || { log "앞문 일꾼 조회 실패"; return 1; }
     for p in $now; do echo "$OLD_WORKERS" | grep -qx "$p" || return 0; done
@@ -113,6 +118,7 @@ exec 9>/run/o2o-ops.lock
 flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
 
 PREV_SHA=$(git rev-parse HEAD)
+RELOAD_SENT=0
 ACTIVE=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
 case "$ACTIVE" in
   blue) IDLE=green ;;
@@ -139,6 +145,13 @@ if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
   sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$IDLE/" .env
   log "넘김 끝. 손님은 $IDLE"
 else
+  # 넘기기 reload를 보낸 뒤의 실패다. nginx가 어느 칸으로 보내는지, 그 reload가 언제 끝날지 모른다.
+  # 어느 칸을 지워도 요청이 끊길 수 있으므로 두 칸을 다 남기고 사람에게 넘긴다
+  if [ "$RELOAD_SENT" = 1 ]; then
+    log "넘기기 reload를 보냈지만 적용을 확인하지 못했다. 두 칸을 다 남기고 멈춘다. infra/runbook.md의 배포가 중간에 끊겼을 때 절차로 맞춘다"
+    docker compose ps --format '{{.Service}} {{.Status}}'
+    exit 1
+  fi
   log "새 판 실패. 손님은 $ACTIVE 그대로. $IDLE 을 지우고 코드를 $(printf %.7s "$PREV_SHA") 로 돌린다"
   # reload 뒤에 실패했으면 앞문이 이미 새 칸으로 넘겼을 수 있다. 그 채로 새 칸을 지우면 요청이 끊긴다.
   # 코드를 돌려 앞문 설정을 옛 판으로 만들고, 켜진 칸으로 reload가 적용되고 옛 일꾼이 다 나간 것을 확인한 뒤에만 지운다.
@@ -146,9 +159,6 @@ else
   if use_color "$ACTIVE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
-    # 넘기기 reload를 보낸 직후 실패했으면 nginx가 그 reload를 아직 처리 중일 수 있다. 2초 기다려 그 reload가 띄운
-    # 새 칸 일꾼까지 옛 번호로 적히게 한다. 그래야 그 일꾼을 이번 reload의 새 일꾼으로 오인하지 않고 나갈 때까지 기다린다
-    sleep 2 &&
     reload_nginx &&
     drain_old &&
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
