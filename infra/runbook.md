@@ -257,9 +257,9 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 |---|---|
 | 1 | 지금 판과 두 칸의 컨테이너 상태를 본다 |
 | 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그러면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
-| 3 | 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 nginx를 reload한다. reload 전 일꾼 번호를 적어 두고, 새 번호의 일꾼이 뜨고(새 설정 적용) 옛 번호가 모두 사라질 때(옛 일꾼이 하던 요청을 마침)까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. `멈춤`이 찍히면 여기서 멈추고 `docker compose logs nginx`를 본다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
+| 3 | 배포 잠금(/run/o2o-ops.lock)을 잡고, 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 써졌는지 확인한다. nginx가 꺼져 있으면 켠다. 그다음 nginx를 reload한다. reload 전 일꾼 번호를 적어 두고, 새 번호의 일꾼이 뜨고(새 설정 적용) 옛 번호가 모두 사라질 때(옛 일꾼이 하던 요청을 마침)까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. `멈춤`이 찍히면 여기서 멈추고 찍힌 이유와 `docker compose logs nginx`를 본다. 원인을 고친 뒤 3단계 명령을 처음부터 다시 돌린다. 잠금은 3단계 괄호가 끝나면 풀린다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
 | 4 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
-| 5 | 3단계가 끝났을 때만 그 커밋으로 deploy.sh를 손으로 돌린다. 잠금은 끊긴 프로세스와 함께 풀렸다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
+| 5 | 3단계가 끝났을 때만 그 커밋으로 deploy.sh를 손으로 돌린다. deploy.sh는 같은 잠금을 다시 잡는다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
 | 6 | 사이트가 열리고 회복 메일이 오는지 본다 |
 
 ```sh
@@ -267,9 +267,6 @@ git rev-parse --short HEAD; grep -E '^(COMPOSE_PROFILES|O2O_TAG_)' .env; cat inf
 docker ps -a --format '{{.Names}} {{.Status}}' | grep -E 'o2o-(backend|frontend)-(blue|green)'
 
 C=blue    # 2단계에서 고른 칸
-printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
-  $C $C $C > infra/nginx/live/active.conf
-sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env
 # reload는 신호만 보낸다. 새 번호의 일꾼이 떠야 새 설정이 적용된 것이고, reload 전 번호가 모두 사라져야 옛 일꾼이 다 나간 것이다
 w() { docker compose exec -T nginx sh -c "ps | awk '/[n]ginx: worker process/{print \$1}'"; }
 fit() {
@@ -286,7 +283,22 @@ fit() {
   if [ "$new" = 1 ]; then echo "멈춤: 옛 일꾼이 60초 안에 안 나감"; else echo "멈춤: 새 일꾼이 안 뜸. 새 설정이 적용되지 않음"; fi
   return 1
 }
-fit
+# 배포와 새벽 초기화가 잡는 잠금을 잡은 채로 쓰고 맞춘다. 그동안 배포가 끼어들어 칸을 다르게 읽지 않는다.
+# 하나라도 실패하면 멈춤을 찍고 괄호를 빠져나오며 잠금이 풀린다
+(
+  flock -w 900 9 || { echo "멈춤: 잠금 대기 900초 초과. 배포나 초기화가 도는 중"; exit 1; }
+  printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
+    $C $C $C > infra/nginx/live/active.conf && grep -q "backend-$C:" infra/nginx/live/active.conf \
+    || { echo "멈춤: 칸 파일 쓰기 실패"; exit 1; }
+  sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env && grep -qx "COMPOSE_PROFILES=$C" .env \
+    || { echo "멈춤: .env 쓰기 실패"; exit 1; }
+  # 배포가 앞문을 다시 만드는 중에 끊기면 nginx가 꺼져 있을 수 있다. 켜면 방금 쓴 칸 파일을 읽고 뜬다
+  if [ -z "$(docker compose ps -q --status running nginx)" ]; then
+    docker compose up -d --no-deps nginx || { echo "멈춤: nginx 시작 실패"; exit 1; }
+    sleep 3
+  fi
+  fit
+) 9>/run/o2o-ops.lock
 
 S=<마지막 성공 커밋>   # 위에서 앞문 맞춤 끝이 찍혔을 때만
 git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
