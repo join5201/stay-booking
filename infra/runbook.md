@@ -287,6 +287,11 @@ fit() {
 # 하나라도 실패하면 멈춤을 찍고 괄호를 빠져나오며 잠금이 풀린다
 (
   flock -w 900 9 || { echo "멈춤: 잠금 대기 900초 초과. 배포나 초기화가 도는 중"; exit 1; }
+  # 칸은 잠금 전에 골랐다. 그사이 배포가 칸을 넘기고 고른 칸을 내렸을 수 있으니 잠금 안에서 다시 본다
+  h() { [ -n "$(docker ps -q --filter label=com.docker.compose.service=backend-$1 --filter health=healthy)" ] &&
+        [ -n "$(docker ps -q --filter label=com.docker.compose.service=frontend-$1 --filter health=healthy)" ]; }
+  O=$([ "$C" = blue ] && echo green || echo blue)
+  if ! h $C && h $O; then echo "멈춤: 지금 $C 는 healthy가 아니고 $O 가 healthy다. 1단계부터 다시 본다"; exit 1; fi
   printf '# infra/deploy.sh가 쓴다. 손님을 받는 칸: %s\nmap $host $o2o_backend  { default http://backend-%s:8080; }\nmap $host $o2o_frontend { default http://frontend-%s:3000; }\n' \
     $C $C $C > infra/nginx/live/active.conf && grep -q "backend-$C:" infra/nginx/live/active.conf \
     || { echo "멈춤: 칸 파일 쓰기 실패"; exit 1; }
