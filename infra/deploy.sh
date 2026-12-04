@@ -18,7 +18,8 @@
 #   새 판 실패. 손님은 blue 그대로. green을 지우고 코드를 85372e8 로 돌린다 ... 정리 끝
 #     새 이미지를 못 받았거나 healthy가 되지 않았거나 앞문 설정 검사가 실패했다. 사이트는 끊기지 않았다
 #   정리도 실패
-#     앞문이나 DB 정의를 이전 판으로 못 돌렸다. docker compose ps와 logs로 본다
+#     앞문이나 DB 정의를 이전 판으로 못 돌렸다. 앞문이 켜진 칸으로 돌아온 것을 확인하지 못했으면 새 칸도 지우지 않고 남겨 둔다.
+#     docker compose ps와 logs nginx로 보고 infra/runbook.md의 배포가 중간에 끊겼을 때 절차로 맞춘다
 #   reload 뒤 30초 안에 새 일꾼이 뜨지 않았다. 새 설정이 적용되지 않았다
 #     nginx -t는 통과했지만 적용 단계에서 실패했다. 이어서 새 판 실패와 정리로 간다. docker compose logs nginx를 본다
 #   옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다 (종료 코드 0)
@@ -62,6 +63,18 @@ reload_nginx() {
     sleep 1
   done
   log "reload 뒤 30초 안에 새 일꾼이 뜨지 않았다. 새 설정이 적용되지 않았다"
+  return 1
+}
+# reload 전에 적어 둔 옛 일꾼 번호가 모두 사라질 때까지 최대 60초. DRAIN은 yes, unknown(조회 실패), timeout
+drain_old() {
+  DRAIN=timeout
+  for i in $(seq 1 60); do
+    now=$(nginx_workers) || { DRAIN=unknown; return 1; }
+    left=0
+    for p in $OLD_WORKERS; do if echo "$now" | grep -qx "$p"; then left=1; fi; done
+    [ "$left" = 1 ] || { DRAIN=yes; DRAIN_SEC=$i; return 0; }
+    sleep 1
+  done
   return 1
 }
 # 칸도 앞문도 아닌 서비스(mysql, 관측). 켜진 칸의 서비스 목록에서 칸 둘과 nginx를 뺀다
@@ -127,13 +140,18 @@ if git -c advice.detachedHead=false checkout -q --detach "$SHA" &&
   log "넘김 끝. 손님은 $IDLE"
 else
   log "새 판 실패. 손님은 $ACTIVE 그대로. $IDLE 을 지우고 코드를 $(printf %.7s "$PREV_SHA") 로 돌린다"
+  # reload 뒤에 실패했으면 앞문이 이미 새 칸으로 넘겼을 수 있다. 그 채로 새 칸을 지우면 요청이 끊긴다.
+  # 코드를 돌려 앞문 설정을 옛 판으로 만들고, 켜진 칸으로 reload가 적용되고 옛 일꾼이 다 나간 것을 확인한 뒤에만 지운다.
+  # 확인하지 못하면 두 칸을 남기고 멈춘다
   if use_color "$ACTIVE" &&
-    docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
+    reload_nginx &&
+    drain_old &&
+    docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
     others_up &&
-    refresh "$SHA" "$PREV_SHA" &&
-    reload_nginx; then
+    refresh "$SHA" "$PREV_SHA"; then
+    # 앞문 설정은 위 reload가 이미 옛 판으로 읽었다. others_up이 앞문을 다시 만들면 새 컨테이너가 시작하며 읽는다
     log "정리 끝"
   else
     log "정리도 실패"
@@ -146,16 +164,9 @@ fi
 # reload 전에 적어 둔 옛 일꾼 번호가 모두 사라지면 끝이다.
 # 60초를 넘기면 남은 요청을 끊고 내린다. 이 앱의 요청은 짧은 API 호출이라 넘길 일이 드물고,
 # 2GB 서버에 두 칸을 남겨 두면 여유 메모리가 경보 기준(150MiB) 가까이 내려간다
-drained=no
-for i in $(seq 1 60); do
-  now=$(nginx_workers) || { drained=unknown; break; }
-  left=0
-  for p in $OLD_WORKERS; do if echo "$now" | grep -qx "$p"; then left=1; fi; done
-  [ "$left" = 1 ] || { drained=yes; break; }
-  sleep 1
-done
-case "$drained" in
-  yes) log "옛 칸 요청 정리 ${i}초" ;;
+drain_old || true
+case "$DRAIN" in
+  yes) log "옛 칸 요청 정리 ${DRAIN_SEC}초" ;;
   unknown) log "옛 칸 요청 정리 확인 실패(앞문 일꾼 조회 실패). 옛 칸을 내린다" ;;
   *) log "옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다" ;;
 esac
