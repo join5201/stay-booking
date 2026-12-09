@@ -2,7 +2,7 @@
 # 데모를 처음 상태로 되돌린다 (이슈 250 다섯째 줄)
 # DB를 지우고 다시 만든 뒤 백엔드를 새로 띄워 Flyway가 표를 만들게 하고, seed.mjs로 데모 데이터를 넣는다.
 # 방문자가 바꾼 것은 전부 사라진다. 서버에서는 cron이 매일 새벽 돌린다.
-# 비밀번호는 mysql 컨테이너 안의 환경 변수로만 쓴다. 화면과 로그에 찍히지 않는다.
+# 비밀번호는 mysql 컨테이너 안의 파일(/run/secrets/, compose.yaml)에서만 읽는다. 화면과 로그에 찍히지 않는다.
 #
 # 실행 예시 (저장소 루트에서)
 #   sh infra/demo/reset.sh                              서버. 루트 .env의 COMPOSE_FILE을 compose가 읽는다
@@ -32,7 +32,7 @@ FRONTEND=$(docker compose "$@" config --services | grep -E '^frontend(-blue|-gre
 
 echo "$(date -u +%FT%TZ) 1/3 DB 지우고 다시 만들기"
 docker compose "$@" exec -T mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"'
+  'MYSQL_PWD="$(cat "$MYSQL_ROOT_PASSWORD_FILE")" mysql -uroot -e "DROP DATABASE IF EXISTS $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"'
 
 echo "$(date -u +%FT%TZ) 2/3 백엔드를 새로 띄워 Flyway로 표 만들기"
 docker compose "$@" up -d --wait --force-recreate --no-deps "$BACKEND"
