@@ -1,7 +1,7 @@
 # 장애 대응서
 
 최초 작성: 2026-12-02
-최종 갱신: 2026-12-03 (2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
+최종 갱신: 2026-12-09 (5절 비밀번호 파일. 그 전 2026-12-03 2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
 
 알림 메일을 받았을 때 무엇을 보고 어떻게 고치는지 적는다. 메일 제목의 키로 2절의 같은 이름 절을 찾는다.
 
@@ -310,15 +310,15 @@ git fetch -q origin $S && git show $S:infra/deploy.sh > /tmp/o2o-deploy.sh \
   && sh /tmp/o2o-deploy.sh $S
 ```
 
-## 5. DB 백업과 복원 확인 (2026-12-03 칸 이름)
+## 5. DB 백업과 복원 확인 (2026-12-03 칸 이름. 2026-12-09 비밀번호 파일)
 
 **DB는 데모 데이터이고 매일 04:00에 처음 상태로 돌아가서 정기 백업은 두지 않는다.** 백업과 복원 절차는 2026-12-02에 서버에서 확인했다. 같은 MySQL 안의 임시 DB에 복원하고 표마다 행 수와 CHECKSUM TABLE이 같은지 봤다. 표 13개, 백업 0.4초 84KB, 복원 1.1초, 다름 0개였다.
 
-비밀번호는 mysql 컨테이너 안의 환경 변수로만 쓴다. 아래 my 함수가 그 일을 한다.
+비밀번호는 mysql 컨테이너 안의 파일(/run/secrets/)에서만 읽는다. 아래 my 함수가 그 일을 한다.
 
 ```sh
-my()   { docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$@"' sh "$@"; }
-dump() { docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot \
+my()   { docker compose exec -T mysql sh -c 'MYSQL_PWD="$(cat "$MYSQL_ROOT_PASSWORD_FILE")" mysql -uroot "$@"' sh "$@"; }
+dump() { docker compose exec -T mysql sh -c 'MYSQL_PWD="$(cat "$MYSQL_ROOT_PASSWORD_FILE")" mysqldump -uroot \
            --single-transaction --routines --triggers --no-tablespaces "$MYSQL_DATABASE"'; }
 
 dump > /var/tmp/o2o.sql                                      # 백업
