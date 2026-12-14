@@ -7,6 +7,8 @@
 - [결제 승인과 만료](#결제-승인과-만료): 결제 승인과 예약 만료가 겹쳐도 결과는 하나입니다
 - [결제 이벤트 중복 수신](#결제-이벤트-중복-수신): 같은 결제 결과가 두 번 와도 승인은 한 번만 처리합니다
 
+검색은 캐시를 넣기 전에 느린 원인부터 찾았습니다. 검색 한 건의 쿼리를 5,201개에서 5개로, 동시 사용자 50명의 검색 p95를 9.97초에서 0.97초로 줄였습니다([PR 235](https://github.com/join5201/stay-booking/pull/235)).
+
 ## 기능
 
 | 사용자 | 할 수 있는 일 |
@@ -35,7 +37,7 @@
 
 ![배포 목표 구성도](.github/readme/architecture.png)
 
-배포 목표 구성입니다. EC2 한 대에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 모두 AWS의 같은 서버에서 돌고, 앱은 https로 공개해 main에 병합하면 자동으로 배포됩니다. Grafana는 밖에 열지 않고 SSM 터널로 봅니다. 아래는 PC에서 실행할 때의 구성입니다.
+배포 구성입니다. 메모리 2GB인 EC2 한 대(t4g.small)에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 모두 AWS의 같은 서버에서 돌고, 앱은 https로 공개해 main에 병합하면 자동으로 배포됩니다. Grafana는 밖에 열지 않고 SSM 터널로 봅니다. 아래는 PC에서 실행할 때의 구성입니다.
 
 브라우저는 3000번 포트의 Next.js만 부르고, /api/v1 아래 요청은 Next.js가 8080번 포트의 백엔드로 넘깁니다. 백엔드는 Spring Boot 애플리케이션 하나이고 MySQL은 Docker 컨테이너로 3307번 포트에 띄웁니다.
 
@@ -56,7 +58,7 @@
 
 - 문제: 마지막 객실 하나에 두 명이 동시에 예약하면 둘 다 남은 수량 1을 읽고 둘 다 성공할 수 있습니다.
 - 방법: 예약할 날짜의 재고 행을 날짜 순서로 잠근 뒤(비관적 락, SELECT ... FOR UPDATE) 수량을 줄입니다. 늦게 온 요청은 남은 수량 0을 읽고 409 INVENTORY_UNAVAILABLE을 받습니다. 연박 중 하루라도 모자라면 어느 날짜도 잡지 않습니다.
-- 확인: [BookingApiTest](backend/src/test/java/com/o2o/booking/api/BookingApiTest.java)의 K19로 시작하는 테스트에서 두 요청을 동시에 보내면 하나만 201을 받습니다.
+- 확인: [BookingApiTest](backend/src/test/java/com/o2o/booking/api/BookingApiTest.java)의 K19로 시작하는 테스트에서 두 요청을 동시에 보내면 하나만 201을 받습니다. 잠금을 뺀 채 동시 요청을 60회 시험하면 60회 모두 초과 판매가 났고, 지금 방식은 60회 모두 1건만 성공했습니다([PR 253](https://github.com/join5201/stay-booking/pull/253)).
 
 ### 같은 요청 재전송
 
@@ -83,6 +85,8 @@
 Claude Code가 만들면, 만든 대화를 모르는 Codex 새 작업 둘이 기능과 품질을 따로 평가합니다. 사람이 반영할 것을 정하면 Claude Code가 고칩니다. 두 도구는 API로 이어져 있지 않아 파일 전달과 완료 확정도 사람이 합니다.
 
 스크립트가 평가 전에는 산출물 형식을, 결정 뒤에는 지적마다 결정이 있고 거부한 지적에 이유가 있는지를 검사합니다. 백엔드는 기능 하나를 코드, 테스트, 검증까지 끝낸 뒤 다음 기능으로 넘어갔습니다.
+
+예약 기능 평가에서는 처리 중인 멱등 키에 다른 내용이 오면 내용을 비교하기 전에 처리 중이라고 답하는 결함이 지적됐습니다. 내용을 먼저 비교해 바로 거절하도록 고치고 [BookingApiTest](backend/src/test/java/com/o2o/booking/api/BookingApiTest.java)의 K27로 시작하는 테스트로 고정했습니다.
 
 양식, 평가 기준, 검사 스크립트, 작업 기록은 [harness/](harness/README.md)에 있습니다.
 
@@ -134,7 +138,7 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 | 검증<br>[테스트](#테스트), [CI](.github/workflows/ci.yml) | 테스트 명령과 결과. CI는 PR과 main에서 백엔드 테스트와 하네스 검사를 돌립니다 |
 | 검증<br>[harness/](harness/README.md) | AI 개발 절차와 Codex 블라인드 평가의 양식, 평가 기준, 검사 스크립트 |
 | 검증<br>[PR 235](https://github.com/join5201/stay-booking/pull/235) | 검색 한 건의 쿼리 5,201개를 5개로, 로컬 50명 부하의 검색 p95 9.97초를 0.97초로 |
-| 검증<br>[PR 253](https://github.com/join5201/stay-booking/pull/253) | 마지막 객실 동시 선점. 잠금이 없으면 60판 모두 초과 판매, 지금 방식은 판마다 1건만 성공 |
+| 검증<br>[PR 253](https://github.com/join5201/stay-booking/pull/253) | 마지막 객실 동시 선점. 잠금이 없으면 60회 모두 초과 판매, 지금 방식은 60회 모두 1건만 성공 |
 | 배포<br>[서버 구성](compose.server.yaml), [infra](infra/), [PR 256](https://github.com/join5201/stay-booking/pull/256) | EC2 한 대에 https 첫 배포. Nginx, 인증서 자동 갱신 |
 | 배포<br>[데모 데이터](infra/demo/) | 숙소 셋, 할인, 확정 예약 둘을 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
 | 배포<br>[자동 배포](.github/workflows/deploy.yml), [deploy.sh](infra/deploy.sh) | main의 CI가 통과하면 GitHub Actions가 이미지를 굽고 서버를 그 커밋의 판으로 바꿉니다. 백엔드와 프론트를 blue와 green 두 칸으로 두고, 꺼진 칸에 새 판을 띄워 healthy가 되면 Nginx를 한 번에 넘깁니다. 새 판이 healthy가 아니면 넘기지 않아 사이트는 끊기지 않습니다. AWS 키 없이 OIDC로 들어갑니다 |
@@ -143,4 +147,4 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 
 최초 작성: 2026-09-08
 
-최종 갱신: 2026-12-03
+최종 갱신: 2026-12-14
