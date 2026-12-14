@@ -116,12 +116,12 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 
 | 대상과 명령 | 결과 |
 |---|---|
-| 백엔드<br>`./gradlew test` | 481건, 실패 0 |
+| 백엔드<br>`./gradlew test` | 489건, 실패 0 |
 | 프론트 단위<br>`npm run test` | 230건 통과 |
 | 프론트 검사<br>`npm run typecheck`<br>`npm run lint`<br>`npm run build` | 오류 0 |
 | E2E<br>`npm run test:e2e` | 6건 통과 |
 
-백엔드 결과는 2026-10-01, 프론트 셋과 E2E 결과는 2026-09-16([eb4cc19](https://github.com/join5201/stay-booking/commit/eb4cc19))에 측정한 값입니다. 백엔드 테스트는 bootRun과 같은 DB의 스키마를 지우고 다시 만들기 때문에 띄워 둔 앱의 데이터도 지워집니다. E2E 조건은 [frontend/README.md](frontend/README.md#2-실행)에 있습니다.
+모두 2026-12-14에 [fe89abb](https://github.com/join5201/stay-booking/commit/fe89abb)에서 측정한 값입니다. 백엔드 테스트는 bootRun과 같은 DB의 스키마를 지우고 다시 만들기 때문에 띄워 둔 앱의 데이터도 지워집니다. E2E 조건은 [frontend/README.md](frontend/README.md#2-실행)에 있습니다.
 
 ## 단계별 문서
 
