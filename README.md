@@ -19,7 +19,7 @@
 | 운영자 | 자동 적용 할인(프로모션) 등록과 수정 |
 | 시스템 | 결제 승인 시 확정, 시한 초과나 결제 3회 실패 시 만료 |
 
-범위는 로컬 개발과 검증, EC2 한 대 배포와 로그 조회까지입니다. 배포 구성은 [구조](#구조)에 있습니다.
+범위는 로컬 개발과 검증, EC2 한 대 배포와 운영(무중단 배포, 로그와 지표, 장애 알림)까지입니다. 배포 구성은 [구조](#구조)에 있습니다.
 
 로그인 대신 개발용 요청 헤더 `X-Dev-Actor-Id`로 사용자를 정하고, 결제는 실제 대행사 대신 모의(Mock) 결제를 씁니다.
 
@@ -33,9 +33,9 @@
 
 ## 구조
 
-![배포 목표 구성도](.github/readme/architecture.png)
+![배포 구성도](.github/readme/architecture.png)
 
-배포 구성입니다. 메모리 2GB인 EC2 한 대(t4g.small)에 Nginx, Next.js, Spring Boot, MySQL과 로그 수집(Alloy, Loki, Grafana)을 Docker Compose로 올립니다. 모두 AWS의 같은 서버에서 돌고, 앱은 https로 공개해 main에 병합하면 자동으로 배포됩니다. Grafana는 밖에 열지 않고 SSM 터널로 봅니다. 아래는 PC에서 실행할 때의 구성입니다.
+배포 구성입니다. 메모리 2GB인 EC2 한 대(t4g.small)에 Nginx, Next.js, Spring Boot, MySQL과 로그와 지표 수집(Alloy, Loki, Prometheus, Grafana)을 Docker Compose로 올립니다. Next.js와 Spring Boot는 blue와 green 두 칸으로 두고, 배포 때 Nginx가 새 칸으로 넘깁니다. 장애는 서버 안 확인 스크립트와 CloudWatch가 메일로 알립니다. 모두 AWS의 같은 서버에서 돌고, 앱은 https로 공개해 main에 병합하면 자동으로 배포됩니다. Grafana는 밖에 열지 않고 SSM 터널로 봅니다. 아래는 PC에서 실행할 때의 구성입니다.
 
 브라우저는 3000번 포트의 Next.js만 부르고, /api/v1 아래 요청은 Next.js가 8080번 포트의 백엔드로 넘깁니다. 백엔드는 Spring Boot 애플리케이션 하나이고 MySQL은 Docker 컨테이너로 3307번 포트에 띄웁니다.
 
@@ -49,6 +49,8 @@
 | 화면과 데이터 | Tailwind CSS 4.3, TanStack Query 5 |
 | 백엔드 테스트 | JUnit 6, 실제 MySQL 컨테이너 |
 | 프론트 테스트 | Vitest, Testing Library, MSW, Playwright |
+| 배포 | Docker Compose, Nginx, GitHub Actions, AWS(EC2, ECR, Systems Manager) |
+| 관측과 알림 | Prometheus, Loki, Alloy, Grafana, CloudWatch, SNS |
 
 ## 핵심 문제를 푼 방법
 
@@ -145,4 +147,4 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 
 최초 작성: 2026-09-08
 
-최종 갱신: 2026-12-14
+최종 갱신: 2026-12-15
