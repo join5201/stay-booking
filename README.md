@@ -14,15 +14,15 @@
 
 - 문제: 두 명이 동시에 예약하면 둘 다 남은 1실을 보고 성공합니다.
 - 해결: 예약할 날짜의 재고를 잠근 뒤 수량을 줄이고, 늦게 온 요청은 거절합니다.
-- 결과: **초과 판매 60번 중 60번 → 0번** ([PR 253](https://github.com/join5201/stay-booking/pull/253))
+- 결과: **초과 판매 60번 중 60번 → 0번** ([PR 253](https://github.com/join5201/stay-booking/pull/253), 재고를 잡는 코드만 잠금 유무로 비교)
 
 ### 겹치는 결제와 예약
 
 | 상황 | 결과 |
 |---|---|
-| 같은 예약 요청을 다시 보냄 | 한 번만 처리하고 첫 응답을 돌려줍니다 |
+| 같은 키로 예약 요청을 다시 보냄 | 한 번만 처리하고, 처리가 끝났으면 첫 응답을 돌려줍니다 |
 | 같은 결제 결과가 두 번 옴 | 승인은 한 번만 처리합니다 |
-| 결제 승인과 예약 만료가 겹침 | 순서와 관계없이 결과가 하나입니다 |
+| 결제 승인과 예약 만료가 겹침 | 예약을 확정하거나, 만료하고 환불합니다 |
 
 ### 느린 검색
 
@@ -71,7 +71,7 @@ JDK 21, Docker, Node.js 20.9 이상이 필요합니다.
 
 ```
 # 백엔드
-cp backend/env.example backend/.env   # DB 비밀번호 세 칸을 채웁니다
+cp backend/env.example backend/.env   # DB 계정 이름 한 칸과 비밀번호 두 칸을 채웁니다
 docker compose -f backend/docker-compose.yml up -d
 cd backend && JAVA_HOME=<JDK 21 경로> ./gradlew bootRun
 
