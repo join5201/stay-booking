@@ -85,9 +85,12 @@ cd frontend && npm install && npm run dev
 
 ## 문서
 
-- 설계: [설계 요약](document/06-6-o2o-design-digest.md), [API 명세](document/11-o2o-api-spec.md), [이벤트 스토밍](document/03-o2o-event-storming.md), [전체 목록](document/README.md)
-- 서버: [서버 구성](compose.server.yaml), [배포 스크립트](infra/deploy.sh), [장애 대응서](infra/runbook.md)
-- 코드: [backend/](backend/README.md), [frontend/](frontend/README.md)
+- 기획: [진행 계획](document/01-o2o-ddd-plan.md), [기능 목록](document/02-o2o-feature-list.md)
+- 설계: [설계 요약](document/06-6-o2o-design-digest.md), [이벤트 스토밍](document/03-o2o-event-storming.md), [API 명세](document/11-o2o-api-spec.md), [전체 목록](document/README.md)
+- 구현: [backend/](backend/README.md), [frontend/](frontend/README.md)
+- 검증: [핵심 문제 상세](backend/docs/core-problems.md), [CI](.github/workflows/ci.yml), [harness/](harness/README.md)
+- 배포: [서버 구성](compose.server.yaml), [배포 워크플로](.github/workflows/deploy.yml), [배포 스크립트](infra/deploy.sh)
+- 운영: [관측 설정](infra/observability/), [알림 스크립트](infra/alert/check.sh), [장애 대응서](infra/runbook.md)
 
 최초 작성: 2026-09-08
 
