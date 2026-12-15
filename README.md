@@ -134,23 +134,23 @@ Mock 결제의 기본값은 승인입니다. 실행이 실패할 때의 출력�
 
 | 단계와 문서 | 내용 |
 |---|---|
-| 기획<br>[DDD 설계 진행 계획](document/01-o2o-ddd-plan.md) | 설계 전제와 9단계 진행 계획 |
-| 기획<br>[기능 목록](document/02-o2o-feature-list.md) | 기능 목록과 시스템이 보장할 요구사항 |
-| 설계<br>[설계 요약](document/06-6-o2o-design-digest.md) | 영역 경계, 애그리거트, 책임, 계약의 요약 |
+| 기획<br>[진행 계획](document/01-o2o-ddd-plan.md), [기능 목록](document/02-o2o-feature-list.md) | 설계 전제와 9단계 계획, 기능과 시스템이 보장할 요구사항 |
+| 설계<br>[설계 요약](document/06-6-o2o-design-digest.md) | 영역 경계, 애그리거트, 책임, 계약의 요약. 설계는 이 문서부터 읽으면 됩니다 |
+| 설계<br>[이벤트 스토밍](document/03-o2o-event-storming.md), [용어 사전](document/05-3-o2o-glossary.md) | 업무에서 일어나는 사건의 흐름, 영역마다 쓰는 용어 |
 | 설계<br>[API 명세](document/11-o2o-api-spec.md) | 서비스 API 32개와 Mock 결제 결과를 넣는 로컬 API 1개 |
-| 설계<br>[애그리거트 검토](document/06-3-o2o-aggregates-blind-review.md), [계약 검토](document/06-5-o2o-contracts-blind-review.md) | 작성 대화를 모르는 서브에이전트가 애그리거트와 계약을 검토한 기록 |
-| 설계<br>[document/](document/README.md) | 설계 문서 전체와 검토 기록. [이벤트 스토밍](document/03-o2o-event-storming.md), [용어 사전](document/05-3-o2o-glossary.md) 포함 |
+| 설계<br>[애그리거트 검토](document/06-3-o2o-aggregates-blind-review.md), [계약 검토](document/06-5-o2o-contracts-blind-review.md) | 작성 대화를 모르는 서브에이전트가 검토한 기록 |
 | 구현<br>[backend/](backend/README.md) | 백엔드 실행, 패키지 구조, 기능별 진행 |
 | 구현<br>[frontend/](frontend/README.md) | 화면 구성, 실행, E2E 조건 |
-| 검증<br>[테스트](#테스트), [CI](.github/workflows/ci.yml) | 테스트 명령과 결과. CI는 PR과 main에서 백엔드 테스트와 하네스 검사를 돌립니다 |
-| 검증<br>[harness/](harness/README.md) | AI 개발 절차와 Codex 블라인드 평가의 양식, 평가 기준, 검사 스크립트 |
-| 검증<br>[PR 235](https://github.com/join5201/stay-booking/pull/235) | 검색 한 건의 쿼리 5,201개를 5개로, 로컬 50명 부하의 검색 p95 9.97초를 0.97초로 |
-| 검증<br>[PR 253](https://github.com/join5201/stay-booking/pull/253) | 마지막 객실 동시 선점. 잠금이 없으면 60회 모두 초과 판매, 지금 방식은 60회 모두 1건만 성공 |
-| 배포<br>[서버 구성](compose.server.yaml), [infra](infra/), [PR 256](https://github.com/join5201/stay-booking/pull/256) | EC2 한 대에 https 첫 배포. Nginx, 인증서 자동 갱신 |
-| 배포<br>[데모 데이터](infra/demo/) | 숙소 셋, 할인, 확정 예약 둘을 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
-| 배포<br>[자동 배포](.github/workflows/deploy.yml), [deploy.sh](infra/deploy.sh) | main의 CI가 통과하면 GitHub Actions가 이미지를 굽고 서버를 그 커밋의 판으로 바꿉니다. 백엔드와 프론트를 blue와 green 두 칸으로 두고, 꺼진 칸에 새 판을 띄워 healthy가 되면 Nginx를 한 번에 넘깁니다. 새 판이 healthy가 아니면 넘기지 않아 사이트는 끊기지 않습니다. AWS 키 없이 OIDC로 들어갑니다 |
-| 배포<br>[관측 설정](infra/observability/), [서버 덮개](infra/observability/compose.server.yaml) | 지표, 대시보드, 경보 규칙 6개. 서버에서도 앱 옆에 띄워 로그와 지표를 7일 보관합니다. 로그 수집은 도커 소켓 대신 읽기 전용 프록시로 컨테이너를 찾습니다 |
-| 배포<br>[알림](infra/alert/check.sh), [장애 대응서](infra/runbook.md) | 서버 안을 1분마다 보고 장애와 회복을 메일로 알립니다. 서버가 죽거나 확인 스크립트가 멈추면 CloudWatch 경보가, 비용은 월 예산 경보가 알립니다 |
+| 검증<br>[CI](.github/workflows/ci.yml) | PR과 main에서 백엔드 테스트와 하네스 검사를 돌립니다 |
+| 검증<br>[harness/](harness/README.md) | AI 개발 절차와 블라인드 평가의 양식, 평가 기준, 검사 스크립트 |
+| 배포<br>[서버 구성](compose.server.yaml), [Nginx 설정](infra/nginx/) | EC2 한 대에 띄우는 컨테이너, https, 경로 분기와 요청 제한 |
+| 배포<br>[배포 워크플로](.github/workflows/deploy.yml), [배포 스크립트](infra/deploy.sh) | main의 CI가 통과하면 이미지를 굽고 서버를 새 버전으로 바꿉니다. AWS 키 없이 OIDC로 들어갑니다 |
+| 배포<br>[데모 데이터](infra/demo/) | 숙소와 할인과 예약 예시를 앱 API로 넣고 매일 새벽 4시에 처음 상태로 되돌립니다 |
+| 운영 연습<br>[관측 설정](infra/observability/) | 로그와 지표 수집, 대시보드, 경보 규칙 6개. 서버에서는 7일 보관합니다 |
+| 운영 연습<br>[알림 스크립트](infra/alert/check.sh) | 서버 안을 1분마다 보고 장애와 회복을 메일로 알립니다. 서버가 죽거나 스크립트가 멈추면 CloudWatch 경보가 알립니다 |
+| 운영 연습<br>[장애 대응서](infra/runbook.md) | 메일 종류마다 확인할 것과 명령, 배포 되돌리기, DB 백업과 복원 확인 |
+
+설계 문서 전체는 [document/](document/README.md)에 있습니다.
 
 최초 작성: 2026-09-08
 
