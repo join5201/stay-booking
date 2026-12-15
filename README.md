@@ -85,7 +85,7 @@ cd frontend && npm install && npm run dev
 
 ## 문서
 
-- 기획: [기능 목록](document/02-o2o-feature-list.md)
+- 기획: [기획서](document/00-o2o-product-plan.md), [기능 목록](document/02-o2o-feature-list.md)
 - 설계: [진행 계획](document/01-o2o-ddd-plan.md), [설계 요약](document/06-6-o2o-design-digest.md), [이벤트 스토밍](document/03-o2o-event-storming.md), [API 명세](document/11-o2o-api-spec.md), [전체 목록](document/README.md)
 - 구현: [backend/](backend/README.md), [frontend/](frontend/README.md)
 - 검증: [핵심 문제 상세](backend/docs/core-problems.md), [CI](.github/workflows/ci.yml), [harness/](harness/README.md)
