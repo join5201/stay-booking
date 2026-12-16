@@ -26,7 +26,7 @@ const BASE = `${origin}/api/v1`;
 const duration = __ENV.DURATION || "60s";
 const APIS = __ENV.MIXED ? ["search", "property", "roomTypes", "availability", "priceQuote"] : ["search"];
 
-const thresholds = { http_req_failed: ["rate<0.01"] };
+const thresholds = { http_req_failed: ["rate<0.01"], checks: ["rate>0.99"] }; // checks는 200이 아닌 응답도 실패로 센다
 // k6는 기준이 걸린 태그만 요약에 따로 보여 준다. 값은 합격선이 아니라 API별 줄을 띄우려고 넉넉히 둔다
 for (const api of APIS) thresholds[`http_req_duration{api:${api}}`] = ["p(95)<100000"];
 
@@ -38,6 +38,7 @@ export const options = {
   },
   summaryTrendStats: ["avg", "med", "p(95)", "p(99)", "max", "count"],
   thresholds,
+  maxRedirects: 0, // 로컬 서버가 다른 주소로 넘겨도 따라가지 않는다
 };
 
 const DAY = 86400000;
