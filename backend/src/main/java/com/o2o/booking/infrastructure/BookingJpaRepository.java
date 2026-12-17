@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.o2o.booking.domain.Booking;
 import com.o2o.booking.domain.BookingStatus;
+import com.o2o.booking.domain.BookingSummary;
 
 import jakarta.persistence.LockModeType;
 
@@ -22,10 +23,15 @@ import jakarta.persistence.LockModeType;
  */
 public interface BookingJpaRepository extends JpaRepository<Booking, String> {
 
-    @Query("select b from Booking b where b.userId = :userId "
+    // 엔티티가 아니라 컬럼만 고른다. Booking을 고르면 EAGER인 날짜별 금액을 예약마다 따로 읽는다
+    @Query("select new com.o2o.booking.domain.BookingSummary(b.id, b.propertyId, b.roomTypeId, "
+            + "b.period.checkIn, b.period.checkOut, b.userCount, b.status, "
+            + "b.priceSnapshot.totalAmount, b.priceSnapshot.currency, b.createdAt) "
+            + "from Booking b where b.userId = :userId "
             + "and (:status is null or b.status = :status)")
-    Page<Booking> findAllByUserId(@Param("userId") String userId,
-                                  @Param("status") BookingStatus status, Pageable pageable);
+    Page<BookingSummary> findSummariesByUserId(@Param("userId") String userId,
+                                               @Param("status") BookingStatus status,
+                                               Pageable pageable);
 
     // 행 잠금을 건다. 08-3 결정 3의 잠금 순서에서 Booking이 첫 자리다. 방법은 재고의 findRangeForUpdate와 같다
     @Lock(LockModeType.PESSIMISTIC_WRITE)

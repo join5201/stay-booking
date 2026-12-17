@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { errorBody, heldBooking, page } from "@/lib/api/mocks/fixtures";
+import { errorBody, heldBookingSummary, page } from "@/lib/api/mocks/fixtures";
 import { requestLog } from "@/lib/api/mocks/handlers";
 import { server } from "@/lib/api/mocks/server";
 import { queryWrapper, setActorCookie, setupMockServer } from "@/lib/api/mocks/test-utils";
@@ -52,7 +52,7 @@ describe("G6 예약 목록", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "상세" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onOpen).toHaveBeenCalledWith(heldBooking.id);
+    expect(onOpen).toHaveBeenCalledWith(heldBookingSummary.id);
     fireEvent.click(within(table).getByText("리버 트윈"));
     expect(onOpen).toHaveBeenCalledTimes(2);
 
@@ -62,7 +62,7 @@ describe("G6 예약 목록", () => {
   });
 
   it("필터와 페이지가 BOOK-02의 status와 page. 페이지 이동은 필터를 유지", async () => {
-    server.use(http.get("*/api/v1/bookings", () => HttpResponse.json({ ...page([heldBooking]), page: 1, totalPages: 3 })));
+    server.use(http.get("*/api/v1/bookings", () => HttpResponse.json({ ...page([heldBookingSummary]), page: 1, totalPages: 3 })));
     const { onChange } = renderList("CONFIRMED", 1);
     await screen.findByText("리버 트윈");
     expect(listPaths()).toEqual([]);

@@ -1,4 +1,4 @@
-import type { ApplicablePromotions, Availability, Booking, DailyInventory, DailyRate, InventoryRange, Page, PaymentAttempt, PriceQuote, Promotion, Property, PropertySearchResult, RateRange, RoomType } from "../types";
+import type { ApplicablePromotions, Availability, Booking, BookingSummary, DailyInventory, DailyRate, InventoryRange, Page, PaymentAttempt, PriceQuote, Promotion, Property, PropertySearchResult, RateRange, RoomType } from "../types";
 
 // 훅과 화면 테스트의 본보기 응답. 값은 document/11 응답 모델의 모양을 따르고 ID와 숫자는 임의다
 
@@ -156,6 +156,20 @@ export const heldBooking: Booking = {
   expiredAt: null,
   serverNow: SERVER_NOW,
   version: 0,
+};
+
+// BOOK-02 항목. heldBooking의 요약
+export const heldBookingSummary: BookingSummary = {
+  id: heldBooking.id,
+  propertyId: heldBooking.propertyId,
+  roomTypeId: heldBooking.roomTypeId,
+  checkIn: heldBooking.checkIn,
+  checkOut: heldBooking.checkOut,
+  guestCount: heldBooking.guestCount,
+  status: heldBooking.status,
+  totalAmount: heldBooking.priceSnapshot.totalAmount,
+  currency: "KRW",
+  createdAt: heldBooking.createdAt,
 };
 
 export const requestedAttempt: PaymentAttempt = {

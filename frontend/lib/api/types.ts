@@ -329,6 +329,17 @@ export interface Booking extends StayParams {
   version: number;
 }
 
+// BOOK-02 목록 한 줄. 결제와 날짜별 금액은 BOOK-03의 Booking에만 있다
+export interface BookingSummary extends StayParams {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  status: BookingStatus;
+  totalAmount: number;
+  currency: "KRW";
+  createdAt: string;
+}
+
 // 여섯 필드 전부 필수(인계 문서 68행)
 export interface RequestBookingBody extends StayParams {
   roomTypeId: string;

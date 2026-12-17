@@ -1,7 +1,7 @@
 "use client";
 
 import { useBookings, useProperty, useRoomType } from "@/lib/api/hooks";
-import type { Booking } from "@/lib/api/types";
+import type { BookingSummary } from "@/lib/api/types";
 import { Button } from "../Button";
 import { DataTable, type Column } from "../DataTable";
 import { DateText } from "../DateText";
@@ -39,10 +39,10 @@ function NamesCell({ propertyId, roomTypeId }: { propertyId: string; roomTypeId:
 export function BookingList({ filter, page, onChange, onOpen, onSearch }: BookingListProps) {
   const list = useBookings({ page, size: BOOKING_PAGE_SIZE, ...(filter === "ALL" ? {} : { status: filter }) });
 
-  const columns: Column<Booking>[] = [
+  const columns: Column<BookingSummary>[] = [
     { key: "names", header: "객실과 숙소", render: (b) => <NamesCell propertyId={b.propertyId} roomTypeId={b.roomTypeId} /> },
     { key: "stay", header: "숙박", width: "300px", render: (b) => <span className="tabular-nums text-ink-2">{stayTextOf(b)}</span> },
-    { key: "amount", header: "금액", width: "110px", align: "right", render: (b) => <Money amount={b.priceSnapshot.totalAmount} /> },
+    { key: "amount", header: "금액", width: "110px", align: "right", render: (b) => <Money amount={b.totalAmount} /> },
     {
       key: "status",
       header: "상태",

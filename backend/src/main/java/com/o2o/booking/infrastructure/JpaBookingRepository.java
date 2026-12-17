@@ -13,6 +13,7 @@ import com.o2o.booking.domain.Booking;
 import com.o2o.booking.domain.BookingId;
 import com.o2o.booking.domain.BookingRepository;
 import com.o2o.booking.domain.BookingStatus;
+import com.o2o.booking.domain.BookingSummary;
 import com.o2o.booking.domain.UserId;
 import com.o2o.shared.PageQuery;
 import com.o2o.shared.PageResult;
@@ -56,9 +57,9 @@ public class JpaBookingRepository implements BookingRepository {
     }
 
     @Override
-    public PageResult<Booking> findByUserId(UserId userId, BookingStatus status,
-                                            PageQuery pageQuery) {
-        Page<Booking> page = jpaRepository.findAllByUserId(userId.value(), status,
+    public PageResult<BookingSummary> findSummariesByUserId(UserId userId, BookingStatus status,
+                                                            PageQuery pageQuery) {
+        Page<BookingSummary> page = jpaRepository.findSummariesByUserId(userId.value(), status,
                 PageRequest.of(pageQuery.page(), pageQuery.size(), BOOKING_ORDER));
         return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
                 page.getTotalElements(), page.getTotalPages());

@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.o2o.shared.SeoulDate;
 
+import jakarta.persistence.EntityManagerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,6 +61,9 @@ class BookingQueryApiTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private static LocalDate today() {
         return LocalDate.now(SeoulDate.ZONE);
@@ -150,7 +156,6 @@ class BookingQueryApiTest {
         List<String> ids = ids(json.get("items"));
         assertTrue(ids.contains(first) && ids.contains(second), res.body());
         assertFalse(ids.contains(others), "남의 예약이 섞였다");
-        json.get("items").forEach((item) -> assertEquals(GUEST, item.get("guestId").asString()));
         // 나중 것이 먼저다. 목록 전체가 createdAt 내림차순이다
         assertTrue(ids.indexOf(second) < ids.indexOf(first), ids.toString());
         Instant previous = null;
@@ -159,7 +164,49 @@ class BookingQueryApiTest {
             assertTrue(previous == null || !createdAt.isAfter(previous), "createdAt 내림차순이 아니다");
             previous = createdAt;
         }
-        assertEquals(20, json.get("items").get(0).size(), "항목도 Booking 스무 필드다");
+    }
+
+    /** 11 응답 모델 BookingSummary. 열 필드이고 값이 상세와 같다 */
+    @Test
+    void K24_항목은_BookingSummary_열_필드이고_값이_상세와_같다() throws Exception {
+        LocalDate checkIn = today().plusDays(10);
+        String roomTypeId = roomTypeWith(checkIn, 1, 1);
+        String id = book(GUEST, roomTypeId, checkIn);
+
+        JsonNode items = JSON.readTree(get(BOOKINGS + "?size=100", GUEST).body()).get("items");
+        JsonNode item = items.get(ids(items).indexOf(id));
+        JsonNode detail = JSON.readTree(get(BOOKINGS + "/" + id, GUEST).body());
+
+        assertEquals(10, item.size(), item.toString());
+        for (String field : List.of("id", "propertyId", "roomTypeId", "checkIn", "checkOut",
+                "guestCount", "status", "createdAt")) {
+            assertEquals(detail.get(field), item.get(field), field);
+        }
+        assertEquals(detail.get("priceSnapshot").get("totalAmount"), item.get("totalAmount"));
+        assertEquals(detail.get("priceSnapshot").get("currency"), item.get("currency"));
+    }
+
+    /** 예약마다 날짜별 금액과 결제를 따로 읽지 않는다. 페이지를 꽉 채워 개수 조회까지 나가게 한다 */
+    @Test
+    void K24_쿼리_수는_예약_수와_상관없이_둘이다() throws Exception {
+        LocalDate checkIn = today().plusDays(10);
+        String roomTypeId = roomTypeWith(checkIn, 1, 6);
+        for (int i = 0; i < 6; i++) {
+            book(GUEST, roomTypeId, checkIn);
+        }
+
+        assertEquals(2, listQueryCount(1));
+        assertEquals(2, listQueryCount(5));
+    }
+
+    private long listQueryCount(int size) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        HttpResponse<String> res = get(BOOKINGS + "?size=" + size, GUEST);
+        assertEquals(200, res.statusCode(), res.body());
+        assertEquals(size, JSON.readTree(res.body()).get("items").size());
+        return statistics.getPrepareStatementCount();
     }
 
     @Test

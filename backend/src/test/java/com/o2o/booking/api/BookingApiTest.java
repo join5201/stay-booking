@@ -22,8 +22,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.o2o.booking.domain.Booking;
 import com.o2o.booking.domain.BookingRepository;
+import com.o2o.booking.domain.BookingSummary;
 import com.o2o.booking.domain.IdempotencyKey;
 import com.o2o.booking.domain.IdempotencyRecord;
 import com.o2o.booking.domain.IdempotencyRecordRepository;
@@ -177,8 +177,8 @@ class BookingApiTest {
     }
 
     /** 이 손님이 이 객실 타입에 가진 예약. 데이터를 되돌리지 않으므로 객실 타입으로 거른다 */
-    private List<Booking> bookingsOf(String guest, String roomTypeId) {
-        return bookingRepository.findByUserId(UserId.of(guest), null, PageQuery.of(0, 100))
+    private List<BookingSummary> bookingsOf(String guest, String roomTypeId) {
+        return bookingRepository.findSummariesByUserId(UserId.of(guest), null, PageQuery.of(0, 100))
                 .items().stream()
                 .filter((b) -> b.roomTypeId().value().equals(roomTypeId))
                 .toList();

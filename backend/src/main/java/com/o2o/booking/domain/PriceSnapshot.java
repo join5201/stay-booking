@@ -59,8 +59,8 @@ public class PriceSnapshot {
     @Column(name = "promotion_discount_rate")
     private Integer promotionDiscountRate;
 
-    // EAGER인 이유는 예약을 읽는 모든 경로가 days를 같이 낸다는 것이다(11 응답 모델 Booking).
-    // 목록 조회는 페이지 크기 100 이하라 로컬 v1에서 감당한다
+    // EAGER인 이유는 예약 하나를 읽는 경로가 days를 같이 낸다는 것이다(11 응답 모델 Booking).
+    // 목록은 Booking을 읽지 않고 BookingSummary를 읽는다
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "booking_price_day", joinColumns = @JoinColumn(name = "booking_id"))
     @OrderBy("date asc")

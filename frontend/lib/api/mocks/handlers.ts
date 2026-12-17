@@ -95,5 +95,5 @@ export const handlers: HttpHandler[] = [
   http.post(`${B}/bookings/:bookingId/cancellations`, async ({ request, params }) => { const body = obj(await log(request)); return json({ ...f.heldBooking, id: String(params.bookingId), status: "CANCELED", cancellationReason: body.reason ?? null, canceledAt: f.SERVER_NOW }); }),
   http.post(`${B}/bookings`, async ({ request }) => { const body = obj(await log(request)); return json({ ...f.heldBooking, ...body }, { status: 201, headers: { Location: `/api/v1/bookings/${f.heldBooking.id}` } }); }),
   http.get(`${B}/bookings/:bookingId`, async ({ request, params }) => { await log(request); return json({ ...f.heldBooking, id: String(params.bookingId) }); }),
-  http.get(`${B}/bookings`, async ({ request }) => { await log(request); return json(f.page([f.heldBooking])); }),
+  http.get(`${B}/bookings`, async ({ request }) => { await log(request); return json(f.page([f.heldBookingSummary])); }),
 ];
