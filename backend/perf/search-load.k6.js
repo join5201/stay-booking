@@ -3,6 +3,7 @@
 //
 // 실행 예시 (저장소 루트에서. gen-data.mjs와 load-data.sh로 데이터를 먼저 넣는다)
 //   docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}/backend/perf:/work" -w /work grafana/k6 run search-load.k6.js
+//   리눅스에서 연결이 안 되면 --add-host 자리에 --network host -e BASE_URL=http://localhost:8080 을 쓴다
 //   grafana/k6 앞에 더할 수 있는 값
 //     -e RATE=10                                           1초에 보낼 검색 수. 기본 5
 //     -e VUS=1                                             RATE 대신 정해진 사람 수가 응답을 받으며 이어서 검색한다
