@@ -3,9 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { keys } from "../keys";
-import type { Page, PageParams, Property, RegisterPropertyBody, RegisterRoomTypeBody, RoomType, UpdatePropertyBody, UpdateRoomTypeBody } from "../types";
+import type { Page, PageParams, Property, RegisterPropertyBody, RegisterRoomTypeBody, RoomType, RoomTypeName, UpdatePropertyBody, UpdateRoomTypeBody } from "../types";
 
-// 숙소와 객실 훅 아홉. CAT-01부터 CAT-09(인계 문서 51행부터 57행)
+// 숙소와 객실 훅 열. CAT-01부터 CAT-09(인계 문서 51행부터 57행)와 CAT-10
 
 const ONE_MINUTE = 60_000;
 
@@ -33,7 +33,7 @@ export function useUpdateProperty(propertyId: string) {
   });
 }
 
-// CAT-03. G6과 G7의 이름 표시에도 쓴다(Q1). staleTime 60초. 수정 폼(H2)은 fresh로 진입마다 다시 읽어 version을 새로 받는다
+// CAT-03. G7의 이름 표시에도 쓴다(Q1). G6은 CAT-10. staleTime 60초. 수정 폼(H2)은 fresh로 진입마다 다시 읽어 version을 새로 받는다
 export function useProperty(propertyId: string | undefined, options: { fresh?: boolean } = {}) {
   return useQuery({
     queryKey: keys.property(propertyId ?? ""),
@@ -90,6 +90,17 @@ export function useRoomType(roomTypeId: string | undefined, options: { fresh?: b
     queryFn: async () => (await api<RoomType>(`/room-types/${roomTypeId}`)).data,
     enabled: !!roomTypeId,
     staleTime: options.fresh ? 0 : options.keep ? Infinity : ONE_MINUTE,
+  });
+}
+
+// CAT-10. 목록 한 페이지의 이름을 한 번에. 줄마다 부르면 Nginx 요청 제한에 걸려 이름이 빠진다. 같은 id 묶음이면 순서가 달라도 같은 캐시다
+export function useRoomTypeNames(roomTypeIds: string[]) {
+  const ids = [...new Set(roomTypeIds)].sort();
+  return useQuery({
+    queryKey: keys.roomTypeNames(ids),
+    queryFn: async () => (await api<{ items: RoomTypeName[] }>("/room-types/names", { query: { ids: ids.join(",") } })).data.items,
+    enabled: ids.length > 0,
+    staleTime: ONE_MINUTE,
   });
 }
 

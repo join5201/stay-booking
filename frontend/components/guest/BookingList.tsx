@@ -1,7 +1,7 @@
 "use client";
 
-import { useBookings, useProperty, useRoomType } from "@/lib/api/hooks";
-import type { BookingSummary } from "@/lib/api/types";
+import { useBookings, useRoomTypeNames } from "@/lib/api/hooks";
+import type { BookingSummary, RoomTypeName } from "@/lib/api/types";
 import { Button } from "../Button";
 import { DataTable, type Column } from "../DataTable";
 import { DateText } from "../DateText";
@@ -23,14 +23,12 @@ export interface BookingListProps {
   onSearch: () => void;
 }
 
-// 줄마다 CAT-03과 CAT-08로 이름(인계 문서 Q1, 계약 7절 D-5). staleTime 60초라 같은 숙소와 객실은 한 번
-function NamesCell({ propertyId, roomTypeId }: { propertyId: string; roomTypeId: string }) {
-  const property = useProperty(propertyId);
-  const roomType = useRoomType(roomTypeId);
+// 읽는 중이면 줄임표, 다 읽었는데 이름이 없으면 번호
+function NamesCell({ booking, name, loading }: { booking: BookingSummary; name: RoomTypeName | undefined; loading: boolean }) {
   return (
     <div className="flex flex-col">
-      <span className="font-semibold">{roomType.data?.name ?? (roomType.isError ? roomTypeId : "…")}</span>
-      <span className="text-13 text-ink-3">{property.data?.name ?? (property.isError ? propertyId : "…")}</span>
+      <span className="font-semibold">{name?.roomTypeName ?? (loading ? "…" : booking.roomTypeId)}</span>
+      <span className="text-13 text-ink-3">{name?.propertyName ?? (loading ? "…" : booking.propertyId)}</span>
     </div>
   );
 }
@@ -38,9 +36,12 @@ function NamesCell({ propertyId, roomTypeId }: { propertyId: string; roomTypeId:
 // G6 예약 목록. BOOK-02에 status와 page. 필터는 다섯 고정. 401 ACTOR_REQUIRED는 Notice가 개발용 바를 가리킨다
 export function BookingList({ filter, page, onChange, onOpen, onSearch }: BookingListProps) {
   const list = useBookings({ page, size: BOOKING_PAGE_SIZE, ...(filter === "ALL" ? {} : { status: filter }) });
+  // 이 페이지의 이름을 CAT-10으로 한 번에 묻는다
+  const names = useRoomTypeNames((list.data?.items ?? []).map((b) => b.roomTypeId));
+  const nameOf = new Map((names.data ?? []).map((n) => [n.roomTypeId, n]));
 
   const columns: Column<BookingSummary>[] = [
-    { key: "names", header: "객실과 숙소", render: (b) => <NamesCell propertyId={b.propertyId} roomTypeId={b.roomTypeId} /> },
+    { key: "names", header: "객실과 숙소", render: (b) => <NamesCell booking={b} name={nameOf.get(b.roomTypeId)} loading={names.isPending} /> },
     { key: "stay", header: "숙박", width: "300px", render: (b) => <span className="tabular-nums text-ink-2">{stayTextOf(b)}</span> },
     { key: "amount", header: "금액", width: "110px", align: "right", render: (b) => <Money amount={b.totalAmount} /> },
     {

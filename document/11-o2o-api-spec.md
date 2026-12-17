@@ -4,11 +4,11 @@
 기준일: 2026-09-07  
 상태: 구현용 초안  
 최초 작성: 2026-09-07  
-최종 갱신: 2026-12-16 (BOOK-02 응답을 BookingSummary로. 그 전 2026-09-16 상태 전이와 시간 경계 절, 결제 접수 항목, T18과 T19. 승인 판정 기준을 승인 기록 시각으로. 이슈 184)
+최종 갱신: 2026-12-16 (CAT-10 객실 타입 이름 여럿 조회. BOOK-02 응답을 BookingSummary로. 그 전 2026-09-16 상태 전이와 시간 경계 절, 결제 접수 항목, T18과 T19. 승인 판정 기준을 승인 기록 시각으로. 이슈 184)
 
 Spring 기반 Java 백엔드, Next.js 프론트, MySQL을 사용하는 로컬 개발용 HTTP 계약이다. 판매 준비, 프로모션, 검색, 예약과 Hold 관리를 포함한다. 배포와 운영 준비는 제외한다.
 
-서비스 API 32개와 로컬 Mock API 1개를 정의한다. 모든 요청과 응답 모델, 처리 규칙과 검증 기준은 이 문서 안에 있다. TTL과 할인 및 취소 정책의 제안값은 마지막 절에 모았다.
+서비스 API 33개와 로컬 Mock API 1개를 정의한다. 모든 요청과 응답 모델, 처리 규칙과 검증 기준은 이 문서 안에 있다. TTL과 할인 및 취소 정책의 제안값은 마지막 절에 모았다.
 
 ## 목차
 
@@ -594,6 +594,43 @@ API ID: `CAT-09`
   "totalPages": 1
 }
 ```
+
+검증 항목: [T01](#t01)
+
+<a id="cat-10"></a>
+
+### GET /api/v1/room-types/names : 객실 타입 이름 여럿 조회
+
+API ID: `CAT-10`  
+인증: 불필요
+
+**Query Parameters**
+
+| 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| `ids` | string[] | O | 쉼표로 잇는다. 객실 타입 ID 1~100개, 각각 최대 64자 |
+
+**Response `200 OK`**
+
+응답 모델: [RoomTypeNames](#model-roomtypenames)
+
+```json
+{
+  "items": [
+    {
+      "roomTypeId": "room_001",
+      "roomTypeName": "스탠다드 더블",
+      "propertyName": "서울 스테이"
+    }
+  ]
+}
+```
+
+**처리 규칙**
+
+- 같은 ID가 여러 번 오면 한 번으로 친다.
+- 없는 ID는 items에서 빠진다. 404가 아니다.
+- 예약 목록처럼 여러 줄에 이름을 붙이는 화면이 쓴다. 줄마다 CAT-03과 CAT-08을 부르지 않는다.
 
 검증 항목: [T01](#t01)
 
@@ -2280,6 +2317,24 @@ API ID: `INTERNAL-01`
 | `version` | integer | 변경 버전 |
 | `createdAt` | timestamp | UTC 시각 |
 | `updatedAt` | timestamp | UTC 시각 |
+
+<a id="model-roomtypenames"></a>
+
+### RoomTypeNames
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `items` | [RoomTypeName](#model-roomtypename)[] | roomTypeId 오름차순, 없으면 빈 배열 |
+
+<a id="model-roomtypename"></a>
+
+### RoomTypeName
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `roomTypeId` | string | 비어 있지 않은 ID, 최대 64자 |
+| `roomTypeName` | string | 객실 타입 이름 |
+| `propertyName` | string | 객실 타입이 속한 숙소 이름 |
 
 <a id="model-dailyinventory"></a>
 

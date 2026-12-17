@@ -176,7 +176,7 @@ v6에서 RequestPayment를 BookingCreated 정책의 자동 발송으로 바꿨�
 | Hold, Confirm, TTL 만료와 재고 반환 | 예약 생성, 결제 결과와 시간 정책의 내부 처리 |
 | Mock 환불과 정산 표식 | 취소, 만료 후 지연 승인, 순찰 정책의 내부 처리 |
 
-서비스 API는 32개, 로컬 Mock API는 1개다. 프론트가 상태나 재고 수량을 직접 바꾸는 Confirm, Release, Refund, Settle API는 두지 않는다. API 명세의 JSON 예시와 계약 테스트는 서비스 계약 자료이며, 평가자의 모범 지적 예시와는 다르다.
+서비스 API는 33개, 로컬 Mock API는 1개다. 프론트가 상태나 재고 수량을 직접 바꾸는 Confirm, Release, Refund, Settle API는 두지 않는다. API 명세의 JSON 예시와 계약 테스트는 서비스 계약 자료이며, 평가자의 모범 지적 예시와는 다르다.
 
 ## 7. 반영하지 않은 것 (2026-09-08 v9)
 

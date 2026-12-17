@@ -2,6 +2,8 @@ package com.o2o.catalog.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import com.o2o.catalog.domain.PropertyUpdated;
 import com.o2o.catalog.domain.PropertyRepository;
 import com.o2o.catalog.domain.Region;
 import com.o2o.catalog.domain.RoomType;
+import com.o2o.catalog.domain.RoomTypeName;
 import com.o2o.catalog.domain.RoomTypeNotFoundException;
 import com.o2o.catalog.domain.RoomTypeRegistered;
 import com.o2o.catalog.domain.RoomTypeUpdated;
@@ -209,5 +212,13 @@ public class CatalogApplicationService {
     public RoomType getRoomType(RoomTypeId roomTypeId) {
         return roomTypeRepository.findById(roomTypeId)
                 .orElseThrow(() -> new RoomTypeNotFoundException(roomTypeId));
+    }
+
+    /**
+     * CAT-10. 설계 근거: 11 객실 타입 CAT-10. 인증이 불필요한 공개 조회다. 없는 id는 빼고 낸다.
+     */
+    @Transactional(readOnly = true)
+    public List<RoomTypeName> getRoomTypeNames(Collection<RoomTypeId> roomTypeIds) {
+        return roomTypeRepository.findNamesByIdIn(roomTypeIds);
     }
 }

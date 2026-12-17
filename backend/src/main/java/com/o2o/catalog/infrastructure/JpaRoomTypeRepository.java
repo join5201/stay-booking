@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
 import com.o2o.catalog.domain.RoomType;
+import com.o2o.catalog.domain.RoomTypeName;
 import com.o2o.catalog.domain.RoomTypeRepository;
 import com.o2o.shared.PageQuery;
 import com.o2o.shared.PageResult;
@@ -57,5 +58,14 @@ public class JpaRoomTypeRepository implements RoomTypeRepository {
         }
         return jpaRepository.findAllByPropertyIdIn(
                 propertyIds.stream().map(PropertyId::value).toList());
+    }
+
+    /** CAT-10. 빈 in ()을 DB에 보내지 않는다 */
+    @Override
+    public List<RoomTypeName> findNamesByIdIn(Collection<RoomTypeId> roomTypeIds) {
+        if (roomTypeIds.isEmpty()) {
+            return List.of();
+        }
+        return jpaRepository.findNamesByIdIn(roomTypeIds.stream().map(RoomTypeId::value).toList());
     }
 }

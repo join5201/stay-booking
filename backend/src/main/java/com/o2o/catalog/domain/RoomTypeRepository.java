@@ -36,4 +36,10 @@ public interface RoomTypeRepository {
      * 나간다(이슈 223). 정렬은 숙소 id, 객실 타입 id 오름차순이다. 빈 목록이면 조회 없이 빈 목록이다.
      */
     List<RoomType> findAllByPropertyIdIn(Collection<PropertyId> propertyIds);
+
+    /**
+     * CAT-10. 객실 타입 여럿의 이름과 부모 숙소 이름을 한 번에 읽는다. 없는 id는 결과에서 빠진다.
+     * 정렬은 객실 타입 id 오름차순이다. 빈 목록이면 조회 없이 빈 목록이다.
+     */
+    List<RoomTypeName> findNamesByIdIn(Collection<RoomTypeId> roomTypeIds);
 }

@@ -10,6 +10,7 @@ export const keys = {
   roomType: (id: string) => ["roomType", id] as const,
   roomTypes: (propertyId: string, params: PageParams) => ["roomTypes", propertyId, params] as const,
   roomTypesAll: (propertyId: string) => ["roomTypes", propertyId] as const,
+  roomTypeNames: (ids: string[]) => ["roomTypeNames", ids] as const,
 
   inventories: (roomTypeId: string, from: string, to: string) => ["inventories", roomTypeId, from, to] as const,
   inventoriesAll: (roomTypeId: string) => ["inventories", roomTypeId] as const,
