@@ -242,7 +242,7 @@ class BookingApplicationServiceTest {
 
     /** 이 객실 타입에 걸린 손님의 예약 수. 데이터를 되돌리지 않으므로 객실 타입으로 거른다 */
     private long 예약수(RoomTypeId roomTypeId) {
-        return bookingRepository.findByUserId(GUEST, null, PageQuery.of(0, 100)).items().stream()
+        return bookingRepository.findSummariesByUserId(GUEST, null, PageQuery.of(0, 100)).items().stream()
                 .filter((b) -> b.roomTypeId().equals(roomTypeId))
                 .count();
     }

@@ -4,11 +4,11 @@
 기준일: 2026-09-07  
 상태: 구현용 초안  
 최초 작성: 2026-09-07  
-최종 갱신: 2026-09-16 (상태 전이와 시간 경계 절, 결제 접수 항목, T18과 T19. 승인 판정 기준을 승인 기록 시각으로. 이슈 184)
+최종 갱신: 2026-12-16 (CAT-10 객실 타입 이름 여럿 조회. BOOK-02 응답을 BookingSummary로. 그 전 2026-09-16 상태 전이와 시간 경계 절, 결제 접수 항목, T18과 T19. 승인 판정 기준을 승인 기록 시각으로. 이슈 184)
 
 Spring 기반 Java 백엔드, Next.js 프론트, MySQL을 사용하는 로컬 개발용 HTTP 계약이다. 판매 준비, 프로모션, 검색, 예약과 Hold 관리를 포함한다. 배포와 운영 준비는 제외한다.
 
-서비스 API 32개와 로컬 Mock API 1개를 정의한다. 모든 요청과 응답 모델, 처리 규칙과 검증 기준은 이 문서 안에 있다. TTL과 할인 및 취소 정책의 제안값은 마지막 절에 모았다.
+서비스 API 33개와 로컬 Mock API 1개를 정의한다. 모든 요청과 응답 모델, 처리 규칙과 검증 기준은 이 문서 안에 있다. TTL과 할인 및 취소 정책의 제안값은 마지막 절에 모았다.
 
 ## 목차
 
@@ -594,6 +594,43 @@ API ID: `CAT-09`
   "totalPages": 1
 }
 ```
+
+검증 항목: [T01](#t01)
+
+<a id="cat-10"></a>
+
+### GET /api/v1/room-types/names : 객실 타입 이름 여럿 조회
+
+API ID: `CAT-10`  
+인증: 불필요
+
+**Query Parameters**
+
+| 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| `ids` | string[] | O | 쉼표로 잇는다. 객실 타입 ID 1~100개, 각각 최대 64자 |
+
+**Response `200 OK`**
+
+응답 모델: [RoomTypeNames](#model-roomtypenames)
+
+```json
+{
+  "items": [
+    {
+      "roomTypeId": "room_001",
+      "roomTypeName": "스탠다드 더블",
+      "propertyName": "서울 스테이"
+    }
+  ]
+}
+```
+
+**처리 규칙**
+
+- 같은 ID가 여러 번 오면 한 번으로 친다.
+- 없는 ID는 items에서 빠진다. 404가 아니다.
+- 예약 목록처럼 여러 줄에 이름을 붙이는 화면이 쓴다. 줄마다 CAT-03과 CAT-08을 부르지 않는다.
 
 검증 항목: [T01](#t01)
 
@@ -1743,61 +1780,22 @@ API ID: `BOOK-02`
 
 **Response `200 OK`**
 
-응답 모델: [Page&lt;Booking&gt;](#model-page-booking)
+응답 모델: [Page&lt;BookingSummary&gt;](#model-page-bookingsummary)
 
 ```json
 {
   "items": [
     {
       "id": "booking_001",
-      "guestId": "guest_001",
       "propertyId": "prop_001",
       "roomTypeId": "room_001",
       "checkIn": "2026-10-10",
       "checkOut": "2026-10-12",
       "guestCount": 2,
       "status": "HELD",
-      "expiresAt": "2026-10-01T03:10:00.000Z",
-      "expirationReason": null,
-      "priceSnapshot": {
-        "currency": "KRW",
-        "baseTotalAmount": 200000,
-        "discountTotalAmount": 20000,
-        "totalAmount": 180000,
-        "appliedPromotion": {
-          "id": "promo_001",
-          "name": "가을 할인",
-          "discountRate": 10
-        },
-        "days": [
-          {
-            "date": "2026-10-10",
-            "baseAmount": 100000,
-            "discountAmount": 10000,
-            "finalAmount": 90000
-          },
-          {
-            "date": "2026-10-11",
-            "baseAmount": 100000,
-            "discountAmount": 10000,
-            "finalAmount": 90000
-          }
-        ]
-      },
-      "payment": {
-        "attemptCount": 0,
-        "approvedAttemptId": null,
-        "attempts": [],
-        "refund": null
-      },
-      "cancellationReason": null,
-      "createdAt": "2026-10-01T03:00:00.000Z",
-      "updatedAt": "2026-10-01T03:00:00.000Z",
-      "confirmedAt": null,
-      "canceledAt": null,
-      "expiredAt": null,
-      "serverNow": "2026-10-01T03:00:00.000Z",
-      "version": 0
+      "totalAmount": 180000,
+      "currency": "KRW",
+      "createdAt": "2026-10-01T03:00:00.000Z"
     }
   ],
   "page": 0,
@@ -1811,6 +1809,7 @@ API ID: `BOOK-02`
 
 - 본인 예약만 반환한다. guestId와 hostId 쿼리는 받지 않는다.
 - createdAt 내림차순, 동률이면 ID 내림차순이다.
+- 항목은 목록에 쓰는 값만 담는다. 결제 내역과 날짜별 금액은 [예약 상세](#book-03)에서 조회한다.
 
 검증 항목: [T02](#t02)
 
@@ -2319,6 +2318,24 @@ API ID: `INTERNAL-01`
 | `createdAt` | timestamp | UTC 시각 |
 | `updatedAt` | timestamp | UTC 시각 |
 
+<a id="model-roomtypenames"></a>
+
+### RoomTypeNames
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `items` | [RoomTypeName](#model-roomtypename)[] | roomTypeId 오름차순, 없으면 빈 배열 |
+
+<a id="model-roomtypename"></a>
+
+### RoomTypeName
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `roomTypeId` | string | 비어 있지 않은 ID, 최대 64자 |
+| `roomTypeName` | string | 객실 타입 이름 |
+| `propertyName` | string | 객실 타입이 속한 숙소 이름 |
+
 <a id="model-dailyinventory"></a>
 
 ### DailyInventory
@@ -2582,6 +2599,23 @@ API ID: `INTERNAL-01`
 | `serverNow` | timestamp | UTC 시각 |
 | `version` | integer | 예약 상태 변경 버전 |
 
+<a id="model-bookingsummary"></a>
+
+### BookingSummary
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `id` | string | 비어 있지 않은 ID, 최대 64자 |
+| `propertyId` | string | 비어 있지 않은 ID, 최대 64자 |
+| `roomTypeId` | string | 비어 있지 않은 ID, 최대 64자 |
+| `checkIn` | date | 숙박 시작일, 포함 |
+| `checkOut` | date | 숙박 종료일, 제외 |
+| `guestCount` | integer | 예약의 인원, 1~100 |
+| `status` | string | HELD / CONFIRMED / CANCELED / EXPIRED |
+| `totalAmount` | integer | 생성 시점에 고정한 총액. Booking의 priceSnapshot.totalAmount와 같다 |
+| `currency` | string | KRW 고정 |
+| `createdAt` | timestamp | UTC 시각 |
+
 <a id="model-paymentattemptlist"></a>
 
 ### PaymentAttemptList
@@ -2651,13 +2685,13 @@ API ID: `INTERNAL-01`
 | `totalElements` | integer | 전체 항목 수, 0 이상 |
 | `totalPages` | integer | 전체 페이지 수, 결과가 없으면 0 |
 
-<a id="model-page-booking"></a>
+<a id="model-page-bookingsummary"></a>
 
-### Page&lt;Booking&gt;
+### Page&lt;BookingSummary&gt;
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `items` | [Booking](#model-booking)[] | 현재 페이지 목록, 없으면 빈 배열 |
+| `items` | [BookingSummary](#model-bookingsummary)[] | 현재 페이지 목록, 없으면 빈 배열 |
 | `page` | integer | 요청 페이지, 0 이상 |
 | `size` | integer | 요청 크기, 1~100 |
 | `totalElements` | integer | 전체 항목 수, 0 이상 |

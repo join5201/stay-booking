@@ -1,6 +1,10 @@
 package com.o2o.catalog.api;
 
 import java.net.URI;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,13 +28,16 @@ import com.o2o.shared.RoomTypeId;
 import jakarta.validation.Valid;
 
 /**
- * CAT-06과 CAT-08. 설계 근거: 11 객실 타입 절.
+ * CAT-06부터 CAT-10. 설계 근거: 11 객실 타입 절.
  *
  * 두 경로의 앞부분이 다르다. 등록은 숙소 밑에 걸리고 조회는 객실 타입 단독이다. 그래서
  * 클래스 수준 RequestMapping을 두지 않고 메서드마다 전체 경로를 적는다. 11이 그렇게 적는다.
  */
 @RestController
 public class RoomTypeController {
+
+    // 목록 한 페이지의 상한과 같다(11 공통 목록 규칙의 size 100)
+    private static final int MAX_NAME_IDS = 100;
 
     private final CatalogApplicationService catalogApplicationService;
     private final ActorResolver actorResolver;
@@ -64,6 +71,21 @@ public class RoomTypeController {
     public RoomTypeResponse get(@PathVariable String roomTypeId) {
         return RoomTypeResponse.from(
                 catalogApplicationService.getRoomType(RoomTypeId.of(roomTypeId)));
+    }
+
+    /**
+     * CAT-10 객실 타입 이름 여럿 조회. 인증 불필요. 같은 id는 한 번으로 친다. 개수 검사는 형식이라
+     * 여기서 하고 공통 처리기가 400 INVALID_REQUEST로 낸다.
+     */
+    @GetMapping("/api/v1/room-types/names")
+    public RoomTypeNamesResponse names(@RequestParam List<String> ids) {
+        Set<RoomTypeId> roomTypeIds = ids.stream().map(RoomTypeId::of)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (roomTypeIds.isEmpty() || roomTypeIds.size() > MAX_NAME_IDS) {
+            throw new IllegalArgumentException("ids는 1개 이상 " + MAX_NAME_IDS + "개 이하여야 한다: "
+                    + roomTypeIds.size());
+        }
+        return RoomTypeNamesResponse.from(catalogApplicationService.getRoomTypeNames(roomTypeIds));
     }
 
     /**

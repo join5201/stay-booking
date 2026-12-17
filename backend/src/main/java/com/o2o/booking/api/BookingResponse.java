@@ -17,8 +17,8 @@ import com.o2o.payment.application.RefundView;
  * 1차는 전이 다섯 필드(expirationReason, cancellationReason, confirmedAt, canceledAt, expiredAt)를
  * null로, payment를 시도 0에 빈 목록으로 고정했다. 2차가 둘을 채운다(2차 계약 2절 응답 모델 문단).
  * 전이 다섯은 Booking의 컬럼이고 payment는 결제의 attemptsOf 결과다. 결제 뷰를 응답으로 옮기는
- * 일은 이 층이 한다. 조회 하나에 attemptsOf 한 번이고 목록은 항목마다다(2차 계약 6절 Booking
- * 응답의 payment 채움 행).
+ * 일은 이 층이 한다. 조회 하나에 attemptsOf 한 번이다. 목록은 이 모델이 아니라
+ * BookingSummaryResponse를 낸다.
  */
 public record BookingResponse(
         String id,

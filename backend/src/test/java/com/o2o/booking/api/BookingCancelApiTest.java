@@ -32,10 +32,10 @@ import com.o2o.shared.SeoulDate;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -277,15 +277,14 @@ class BookingCancelApiTest {
         throw new AssertionError(held.bookingId() + "가 " + status + " 목록에 없다: " + res.body());
     }
 
-    /** 목록 항목과 상세는 같은 Booking이다. 조회 시각인 serverNow만 다르다(1차 K13, K25) */
-    private static void assertSameBooking(JsonNode detail, JsonNode item) {
-        ObjectNode a = (ObjectNode) detail.deepCopy();
-        ObjectNode b = (ObjectNode) item.deepCopy();
-        assertEquals(20, a.size(), a.toString());
-        assertEquals(20, b.size(), b.toString());
-        a.remove("serverNow");
-        b.remove("serverNow");
-        assertEquals(a, b);
+    /** 목록 항목은 상세의 요약이다. 상태와 금액이 같고 payment는 상세에만 있다(11 BookingSummary) */
+    private static void assertSummaryOf(JsonNode detail, JsonNode item) {
+        assertEquals(20, detail.size(), detail.toString());
+        assertEquals(10, item.size(), item.toString());
+        assertEquals(detail.get("id"), item.get("id"));
+        assertEquals(detail.get("status"), item.get("status"));
+        assertEquals(detail.get("priceSnapshot").get("totalAmount"), item.get("totalAmount"));
+        assertFalse(item.has("payment"), item.toString());
     }
 
     private static void assertError(HttpResponse<String> res, int status, String code) {
@@ -593,7 +592,7 @@ class BookingCancelApiTest {
     // ---------- L21 ----------
 
     @Test
-    void L21_목록의_항목과_상세가_같은_payment를_내고_시도_없는_예약은_0과_null과_빈_배열과_null이다()
+    void L21_상세가_제_payment를_내고_시도_없는_예약은_0과_null과_빈_배열과_null이며_목록은_요약이다()
             throws Exception {
         Held none = held(1);
         Held confirmed = confirmed(1);
@@ -608,23 +607,23 @@ class BookingCancelApiTest {
         assertTrue(empty.get("approvedAttemptId").isNull());
         assertEquals(0, empty.get("attempts").size());
         assertTrue(empty.get("refund").isNull());
-        assertSameBooking(noneDetail, itemOf("HELD", none));
+        assertSummaryOf(noneDetail, itemOf("HELD", none));
 
-        // 승인 하나. 항목과 상세가 같은 시도와 같은 approvedAttemptId를 낸다
+        // 승인 하나. 상세가 그 시도와 approvedAttemptId를 낸다
         JsonNode confirmedDetail = detail(confirmed);
         JsonNode approved = confirmedDetail.get("payment");
         assertEquals(1, approved.get("attemptCount").asInt());
         assertEquals(approved.get("attempts").get(0).get("id"), approved.get("approvedAttemptId"));
         assertTrue(approved.get("refund").isNull());
-        assertSameBooking(confirmedDetail, itemOf("CONFIRMED", confirmed));
+        assertSummaryOf(confirmedDetail, itemOf("CONFIRMED", confirmed));
 
-        // 취소 뒤. 환불까지 같다
+        // 취소 뒤. 환불까지 낸다
         JsonNode canceledDetail = detail(canceled);
         assertRefund(canceledDetail.get("payment").get("refund"), canceled,
                 canceledDetail.get("payment").get("approvedAttemptId").asString());
-        assertSameBooking(canceledDetail, itemOf("CANCELED", canceled));
+        assertSummaryOf(canceledDetail, itemOf("CANCELED", canceled));
 
-        // 셋은 서로 다른 payment다. 채움이 항목마다 한 번씩 제 예약의 것을 읽었다
+        // 셋은 서로 다른 payment다. 상세가 제 예약의 것을 읽었다
         assertNotEquals(empty, approved);
         assertNotEquals(approved, canceledDetail.get("payment"));
     }

@@ -61,6 +61,8 @@ export const handlers: HttpHandler[] = [
   http.patch(`${B}/properties/:propertyId`, async ({ request, params }) => { const body = obj(await log(request)); return json({ ...f.property, ...body, id: String(params.propertyId), version: Number(body.version ?? 0) + 1 }); }),
   http.get(`${B}/properties`, async ({ request }) => { await log(request); return json(f.page([f.property])); }),
   http.get(`${B}/host/properties`, async ({ request }) => { await log(request); return json(f.page([f.property])); }),
+  // :roomTypeId보다 먼저 둔다
+  http.get(`${B}/room-types/names`, async ({ request }) => { await log(request); const ids = (new URL(request.url).searchParams.get("ids") ?? "").split(","); return json({ items: ids.map((id) => ({ roomTypeId: id, roomTypeName: f.roomType.name, propertyName: f.property.name })) }); }),
   http.get(`${B}/room-types/:roomTypeId`, async ({ request, params }) => { await log(request); return json({ ...f.roomType, id: String(params.roomTypeId) }); }),
   http.patch(`${B}/room-types/:roomTypeId`, async ({ request, params }) => { const body = obj(await log(request)); return json({ ...f.roomType, ...body, id: String(params.roomTypeId), version: Number(body.version ?? 0) + 1 }); }),
 
@@ -95,5 +97,5 @@ export const handlers: HttpHandler[] = [
   http.post(`${B}/bookings/:bookingId/cancellations`, async ({ request, params }) => { const body = obj(await log(request)); return json({ ...f.heldBooking, id: String(params.bookingId), status: "CANCELED", cancellationReason: body.reason ?? null, canceledAt: f.SERVER_NOW }); }),
   http.post(`${B}/bookings`, async ({ request }) => { const body = obj(await log(request)); return json({ ...f.heldBooking, ...body }, { status: 201, headers: { Location: `/api/v1/bookings/${f.heldBooking.id}` } }); }),
   http.get(`${B}/bookings/:bookingId`, async ({ request, params }) => { await log(request); return json({ ...f.heldBooking, id: String(params.bookingId) }); }),
-  http.get(`${B}/bookings`, async ({ request }) => { await log(request); return json(f.page([f.heldBooking])); }),
+  http.get(`${B}/bookings`, async ({ request }) => { await log(request); return json(f.page([f.heldBookingSummary])); }),
 ];

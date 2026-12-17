@@ -17,6 +17,7 @@ import com.o2o.booking.domain.BookingId;
 import com.o2o.booking.domain.BookingNotFoundException;
 import com.o2o.booking.domain.BookingRepository;
 import com.o2o.booking.domain.BookingStatus;
+import com.o2o.booking.domain.BookingSummary;
 import com.o2o.booking.domain.CancellationNotAllowedException;
 import com.o2o.booking.domain.InvalidStateTransitionException;
 import com.o2o.booking.domain.OccupancyExceededException;
@@ -157,9 +158,9 @@ public class BookingApplicationService {
 
     /** BOOK-02. 설계 근거: 11 BOOK-02 처리 규칙. 본인 예약만, status 생략이면 전체 */
     @Transactional(readOnly = true)
-    public PageResult<Booking> findBookings(UserId userId, BookingStatus status,
-                                            PageQuery pageQuery) {
-        return bookingRepository.findByUserId(userId, status, pageQuery);
+    public PageResult<BookingSummary> findBookings(UserId userId, BookingStatus status,
+                                                   PageQuery pageQuery) {
+        return bookingRepository.findSummariesByUserId(userId, status, pageQuery);
     }
 
     /**

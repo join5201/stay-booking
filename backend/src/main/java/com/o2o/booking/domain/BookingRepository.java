@@ -37,6 +37,8 @@ public interface BookingRepository {
     /**
      * BOOK-02. 본인 예약만. status가 null이면 전체다. 정렬은 createdAt 내림차순, 동률이면 id
      * 내림차순이다(11 목록 규칙 89행). 정렬을 질의가 하는 이유는 재고의 findRange와 같다.
+     * 목록이 쓰는 값만 읽는다. 예약 수가 늘어도 조회 수가 그대로다.
      */
-    PageResult<Booking> findByUserId(UserId userId, BookingStatus status, PageQuery pageQuery);
+    PageResult<BookingSummary> findSummariesByUserId(UserId userId, BookingStatus status,
+                                                     PageQuery pageQuery);
 }

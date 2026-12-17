@@ -6,8 +6,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +20,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 
 import com.o2o.shared.RegionRegistry;
 
+import jakarta.persistence.EntityManagerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +53,9 @@ class CatalogUpdateAndListApiTest {
 
     @Autowired
     private RegionRegistry regionRegistry;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private HttpResponse<String> send(String method, String path, String actorId, String body)
             throws Exception {
@@ -485,6 +494,71 @@ class CatalogUpdateAndListApiTest {
     }
 
     // ---------- CAT-09 ----------
+
+    // ---------- CAT-10 ----------
+
+    private String registerRoomType(String propertyId, String name) throws Exception {
+        HttpResponse<String> res = send("POST", "/api/v1/properties/" + propertyId + "/room-types", HOST,
+                "{\"name\":\"" + name + "\",\"maxOccupancy\":2,\"description\":\"\"}");
+        assertEquals(201, res.statusCode(), res.body());
+        return JSON.readTree(res.body()).get("id").stringValue();
+    }
+
+    private HttpResponse<String> names(List<String> ids) throws Exception {
+        return send("GET", "/api/v1/room-types/names?ids=" + String.join(",", ids), null, null);
+    }
+
+    @Test
+    void CAT_10_여러_객실의_이름과_숙소_이름을_한_번에_주고_없는_id는_빠진다() throws Exception {
+        String one = registerProperty(HOST, "이름 숙소 하나", "SEOUL").get("id").stringValue();
+        String two = registerProperty(HOST, "이름 숙소 둘", "SEOUL").get("id").stringValue();
+        String a = registerRoomType(one, "더블");
+        String b = registerRoomType(two, "트윈");
+
+        HttpResponse<String> res = names(List.of(a, b, a, "room_none"));
+
+        assertEquals(200, res.statusCode(), res.body());
+        JsonNode json = JSON.readTree(res.body());
+        assertEquals(1, json.size(), res.body());
+        Map<String, String> found = new HashMap<>();
+        json.get("items").forEach((item) -> {
+            assertEquals(3, item.size(), item.toString());
+            found.put(item.get("roomTypeId").stringValue(),
+                    item.get("propertyName").stringValue() + "/" + item.get("roomTypeName").stringValue());
+        });
+        assertEquals(2, json.get("items").size(), "같은 id는 한 번이고 없는 id는 빠진다");
+        assertEquals(Map.of(a, "이름 숙소 하나/더블", b, "이름 숙소 둘/트윈"), found);
+    }
+
+    @Test
+    void CAT_10_id는_1개부터_100개까지다() throws Exception {
+        List<String> hundred = IntStream.range(0, 100).mapToObj((i) -> "room_none_" + i).toList();
+        List<String> over = IntStream.range(0, 101).mapToObj((i) -> "room_none_" + i).toList();
+
+        assertEquals(200, names(List.of("room_none")).statusCode());
+        assertEquals(200, names(hundred).statusCode());
+        assertEquals(400, names(over).statusCode());
+        assertEquals(400, names(List.of()).statusCode());
+        assertEquals(400, send("GET", "/api/v1/room-types/names", null, null).statusCode());
+    }
+
+    /** 객실마다 따로 읽지 않는다 */
+    @Test
+    void CAT_10_쿼리_수는_id_수와_상관없이_하나다() throws Exception {
+        String propertyId = registerProperty(HOST, "쿼리 수 숙소", "SEOUL").get("id").stringValue();
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            ids.add(registerRoomType(propertyId, "객실 " + i));
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        for (int size : new int[] {1, 5}) {
+            statistics.clear();
+            HttpResponse<String> res = names(ids.subList(0, size));
+            assertEquals(size, JSON.readTree(res.body()).get("items").size(), res.body());
+            assertEquals(1, statistics.getPrepareStatementCount());
+        }
+    }
 
     @Test
     void CAT_09_숙소의_객실_타입_목록을_준다() throws Exception {

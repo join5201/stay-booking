@@ -191,10 +191,10 @@ public class BookingController {
     /**
      * BOOK-02 본인 예약 목록. status 생략이면 전체. 정렬은 리포지토리가 한다. 응답 모델 Page는 shared의
      * PageResponse다. 프로모션 묶음이 올린 것을 쓰고 booking의 사본은 치웠다(layers.md 3-2. R1 평가 A-03
-     * 반영, 2026-09-15)
+     * 반영, 2026-09-15). 항목은 BookingSummary다. 결제와 날짜별 금액은 BOOK-03만 낸다
      */
     @GetMapping(BOOKINGS_PATH)
-    public PageResponse<BookingResponse> list(
+    public PageResponse<BookingSummaryResponse> list(
             @RequestHeader(value = "X-Dev-Actor-Id", required = false) String actorId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Integer page,
@@ -202,12 +202,10 @@ public class BookingController {
         Actor actor = actorResolver.require(actorId, ActorRole.GUEST);
         // 허용 밖 값은 IllegalArgumentException이고 공통 처리기가 400 INVALID_REQUEST로 낸다
         BookingStatus filter = status == null ? null : BookingStatus.valueOf(status);
-        Instant serverNow = Instant.now(clock);
         return PageResponse.from(
                 bookingApplicationService.findBookings(UserId.of(actor.id()), filter,
                         PageQuery.of(page, size)),
-                (booking) -> BookingResponse.from(booking,
-                        bookingPaymentService.paymentSummaryOf(booking.id()), serverNow));
+                BookingSummaryResponse::from);
     }
 
     /** BOOK-03 예약 상세. 소유자만 200이고 남의 예약은 404 */

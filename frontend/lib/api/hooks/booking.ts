@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { keys } from "../keys";
-import type { Booking, BookingStatus, CancelBookingBody, Page, PageParams, PaymentAttempt, PaymentAttemptList, RequestBookingBody, RequestPaymentBody } from "../types";
+import type { Booking, BookingStatus, BookingSummary, CancelBookingBody, Page, PageParams, PaymentAttempt, PaymentAttemptList, RequestBookingBody, RequestPaymentBody } from "../types";
 
 // 예약 훅 넷과 결제 훅 둘. BOOK-01부터 04, PAY-01과 02(인계 문서 68행부터 73행).
 // 멱등키는 화면이 useRef에 들고 mutate 변수로 넘긴다. 같은 동작의 재시도는 같은 키, 새 동작은 새 키(계약 6절)
@@ -35,7 +35,7 @@ export function useRequestBooking() {
 export function useBookings(params: { status?: BookingStatus } & PageParams = {}) {
   return useQuery({
     queryKey: keys.bookings(params),
-    queryFn: async () => (await api<Page<Booking>>("/bookings", { query: { ...params } })).data,
+    queryFn: async () => (await api<Page<BookingSummary>>("/bookings", { query: { ...params } })).data,
   });
 }
 
