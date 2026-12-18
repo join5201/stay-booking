@@ -21,7 +21,8 @@
 #     loki-data 볼륨을 손으로 만들었다. 지우고 compose가 만들게 둔다
 
 # 컨테이너 로그의 최대 크기. json-file은 한도를 주지 않으면 지우지 않아 디스크가 계속 찬다.
-# 10MB씩 셋, 컨테이너마다 최대 30MB만 남긴다. 지난 로그는 Loki에 7일 남는다
+# 10MB씩 셋, 컨테이너마다 최대 30MB만 남긴다. 그보다 오래된 로그는 Alloy가 Loki로 보낸 것만 7일 남는다.
+# Alloy나 Loki가 멈춘 사이 30MB를 넘긴 로그는 수집되지 않고 사라진다. 둘이 멈추면 infra/alert/check.sh가 2분 안에 메일을 보낸다
 x-logging: &logging
   driver: json-file
   options:
