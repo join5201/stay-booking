@@ -20,6 +20,14 @@
 #   permission denied ... /loki
 #     loki-data 볼륨을 손으로 만들었다. 지우고 compose가 만들게 둔다
 
+# 컨테이너 로그의 최대 크기. json-file은 한도를 주지 않으면 지우지 않아 디스크가 계속 찬다.
+# 10MB씩 셋, 컨테이너마다 최대 30MB만 남긴다. 지난 로그는 Loki에 7일 남는다
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   docker-proxy:
     # 판은 2026-12-01 Docker Hub 태그와 GitHub 릴리스로 확인. v0.6.0은 나온 지 2주라 그 전 판
@@ -32,6 +40,7 @@ services:
     # 기본 망에 두면 백엔드와 프론트도 docker-proxy:2375에 닿는다
     networks:
       - docker-api
+    logging: *logging
     restart: unless-stopped
 
   prometheus:
@@ -42,6 +51,7 @@ services:
       - --storage.tsdb.retention.time=7d
     volumes:
       - prometheus-data:/prometheus
+    logging: *logging
     restart: unless-stopped
 
   loki:
@@ -49,6 +59,7 @@ services:
     volumes:
       - ./infra/observability/loki.server.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
+    logging: *logging
     restart: unless-stopped
 
   alloy:
@@ -61,12 +72,14 @@ services:
     networks:
       - default
       - docker-api
+    logging: *logging
     restart: unless-stopped
 
   grafana:
     environment:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+    logging: *logging
     restart: unless-stopped
 
 networks:

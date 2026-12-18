@@ -37,6 +37,16 @@
 #
 # Compose 2.24.4 이상이 필요하다. !reset과 !override가 그때 들어왔다.
 
+# 컨테이너 로그의 최대 크기. json-file은 한도를 주지 않으면 지우지 않아 디스크가 계속 찬다.
+# 10MB씩 셋, 컨테이너마다 최대 30MB만 남긴다. 지난 로그는 Loki에 7일 남는다.
+# mysql과 nginx에는 걸지 않는다. 이 값을 바꾸면 컨테이너가 다시 만들어져 그동안 사이트가 끊긴다.
+# mysql은 로그가 거의 없고, nginx는 기록을 줄여 하루 5MB쯤이다(infra/nginx/server/server.conf)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 # 칸 하나의 백엔드. compose.yaml의 backend를 가져와 서버 값만 덮는다.
 # !reset과 !override는 앵커로 옮기면 표시가 사라진다. 그래서 build와 ports는 칸마다 적는다
 x-backend: &backend
@@ -50,6 +60,7 @@ x-backend: &backend
   networks:
     default:
       aliases: [backend]
+  logging: *logging
   restart: unless-stopped
 
 x-frontend: &frontend
@@ -59,6 +70,7 @@ x-frontend: &frontend
   networks:
     default:
       aliases: [frontend]
+  logging: *logging
   restart: unless-stopped
 
 services:
