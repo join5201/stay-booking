@@ -1,12 +1,14 @@
 # 서버의 Loki 설정 (이슈 250 일곱째 항목)
-# 이미지에 든 /etc/loki/local-config.yaml(grafana/loki:3.7.8)을 그대로 옮기고 아래 셋만 더했다.
+# 이미지에 든 /etc/loki/local-config.yaml(grafana/loki:3.7.8)을 그대로 옮기고 아래 넷만 더했다.
 #   보관 7일: 이미지 기본값은 지우지 않아 디스크가 계속 찬다. 키는 Loki v3.7.8 문서 operations/storage/retention
 #   compactor: 보관 기간이 지난 로그를 실제로 지우는 주체
 #   사용 통계 끔: 기본값은 Grafana Labs로 익명 통계를 보낸다
+#   경고부터 기록: 기본값 info는 정상 동작을 하루 11만 줄 남긴다
 auth_enabled: false
 
 server:
   http_listen_port: 3100
+  log_level: warn
 
 common:
   instance_addr: 127.0.0.1
