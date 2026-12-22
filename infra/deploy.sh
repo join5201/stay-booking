@@ -162,6 +162,7 @@ else
   # 여기 오는 것은 넘기기 reload 신호를 보내기 전의 실패다. 앞문은 아직 켜진 칸으로 보낸다.
   # 다만 others_up이 앞문을 바꿨다면 새 판의 설정 파일로 떠 있다. 코드를 옛 판으로 돌리고 켜진 칸으로 reload해
   # 앞문도 옛 판 설정으로 맞추고, 새 일꾼이 뜨고 옛 일꾼이 다 나간 것을 확인한 뒤에만 새 칸을 지운다. 확인하지 못하면 두 칸을 남기고 멈춘다
+  # refresh를 others_up보다 먼저 한다. 새 판의 설정 파일로 고장 난 서비스는 옛 파일로 다시 만들어야 others_up의 healthy 대기를 지난다
   if use_color "$ACTIVE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
@@ -169,8 +170,8 @@ else
     reload_nginx &&
     drain_old &&
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
-    others_up &&
-    refresh "$SHA" "$PREV_SHA"; then
+    refresh "$SHA" "$PREV_SHA" &&
+    others_up; then
     # 앞문 설정은 위 reload가 이미 옛 판으로 읽었다. others_up이 앞문을 바꾸면 새 컨테이너가 시작하며 읽는다
     log "정리 끝"
   else
