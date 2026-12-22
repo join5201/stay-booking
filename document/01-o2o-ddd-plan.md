@@ -1,19 +1,19 @@
 # O2O 숙박 예약 DDD 설계 진행 계획
 
 최초 작성: 2026-08-27
-최종 갱신: 2026-09-07 v9 (API 계약과 구현 범위 연결, 로컬 경로와 보드 영역 정정)
-입력 문서: [기능 목록](C:/Dev/potenup/99_projects/o2o/02-o2o-feature-list.md), [이벤트 스토밍](C:/Dev/potenup/99_projects/o2o/03-o2o-event-storming.md)
+최종 갱신: 2026-12-22 v10 (끊긴 링크 6개 수정, 0절 범위, Step 5~9 결과와 문서 링크, 3절과 5절의 결정, 승인과 만료의 기준)
+입력 문서: [기능 목록](02-o2o-feature-list.md), [이벤트 스토밍](03-o2o-event-storming.md)
 FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 
 문서 규칙: 새로 추가되거나 내용이 바뀐 절에는 제목 옆에 반영 날짜를 표기한다.
 
-이 문서는 로컬 v8을 수정한 v9다. 다른 계획에서 참조한 v19를 확보하거나 대체한 것이 아니다. 아래 완료 표시는 당시 설계 기록이며 서비스 구현과 테스트 완료를 뜻하지 않는다.
+설계를 시작할 때 세운 계획과 고민한 선택지를 남긴 문서다. 9단계를 모두 마쳤고, 단계마다 결과 문서를 연결했다. 지금 규칙은 [기능 목록](02-o2o-feature-list.md)과 [API 명세](11-o2o-api-spec.md)를 따른다.
 
-## 0. 현재 적용 범위 (2026-09-07)
+## 0. 현재 적용 범위 (2026-12-22 v10)
 
-서비스는 Next.js 프론트, Spring 기반 Java 백엔드, MySQL을 사용해 로컬에서 개발하고 검증한다. 배포와 운영 준비는 제외한다. 생성과 수정은 Claude Code, 평가는 Codex의 별도 작업에서 수행하고 사용자가 결과를 전달한다. 별도 LLM API를 호출하지 않는다.
+서비스는 Next.js 프론트, Spring 기반 Java 백엔드, MySQL을 사용해 로컬에서 개발하고 검증한다. 처음에는 배포를 제외했지만 2026-09-25에 범위에 넣어 EC2 한 대에 배포했다. 실서비스 운영은 제외한다. 생성과 수정은 Claude Code, 평가는 Codex의 별도 작업에서 수행하고 사용자가 결과를 전달한다. 별도 LLM API를 호출하지 않는다.
 
-[API 명세 v2](C:/Dev/potenup/99_projects/o2o/11-o2o-api-spec.md)는 요청과 응답, 상태 처리, 멱등 규칙과 검증 시나리오를 정의한 초안이다. P01~P11은 제안값이다. TTL 10분, 수수료 0, 할인 선택 방식과 단일 트랜잭션 후보를 이 문서의 확정 전제로 자동 편입하지 않는다.
+[API 명세](11-o2o-api-spec.md)는 요청과 응답, 상태 처리, 멱등 규칙과 검증 시나리오를 정의한다. TTL 10분, 수수료 0, 할인 선택 방식과 단일 트랜잭션은 명세 마지막 절의 정책대로 구현했다.
 
 ## 1. 확정된 전제
 
@@ -36,7 +36,7 @@ FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 
 ### Step 1-2. Domain Events 탐색 + 타임라인 정렬 (완료)
 
-자료 02, 03. 산출물 [이벤트 스토밍](C:/Dev/potenup/99_projects/o2o/03-o2o-event-storming.md), FigJam 영역 1. 이벤트 22개 (v7: Hold 흡수로 24에서 22).
+자료 02, 03. 산출물 [이벤트 스토밍](03-o2o-event-storming.md), FigJam 영역 1. 이벤트 22개 (v7: Hold 흡수로 24에서 22).
 
 ### Step 2.5. 엔티티별 그룹핑 (완료)
 
@@ -44,20 +44,20 @@ FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 
 ### Step 3. Commands + Actors 추가 (완료)
 
-자료 04. 산출물 [커맨드와 액터](C:/Dev/potenup/99_projects/o2o/04-o2o-commands-actors.md), FigJam 영역 3. 커맨드 22개 (v7).
+자료 04. 산출물 [커맨드와 액터](04-o2o-commands-actors.md), FigJam 영역 3. 커맨드 22개 (v7). 뒤에 정산 커맨드가 더해져 문서에는 23개다.
 액터 유형이 넷이다. 사람, 외부 시스템, 다른 컨텍스트, 정책과 스케줄러.
 
 ### Step 4. 바운디드 컨텍스트 + 용어 사전 (완료, 2026-09-01 v6: 산출물 재배치)
 
 자료 05.
 - 컨텍스트 명세와 의존 관계: FigJam 영역 4
-- 용어 사전: [용어 사전](C:/Dev/potenup/99_projects/o2o/05-o2o-glossary.md)
+- 용어 사전: [컨텍스트별 용어 사전](05-3-o2o-glossary.md). 첫 판은 [용어 사전](05-o2o-glossary.md)
 
 컨텍스트 5개(숙소 카탈로그, 재고와 요금, 프로모션, 예약, 결제)와 읽기 모델 1개(검색).
 
-### Step 5. 컨텍스트 맵 (외교 관계도)
+### Step 5. 컨텍스트 맵 (외교 관계도) (완료, 2026-12-22 v10: 결과 링크)
 
-자료 99. 산출물 FigJam 영역 4에 화살표와 관계 유형 추가.
+자료 99. 산출물 [컨텍스트 맵](06-1-o2o-context-map.md), FigJam 영역 4에 화살표와 관계 유형 추가.
 
 커맨드를 보내는 쪽이 Downstream, 받는 쪽이 Upstream이다. 이벤트 구독은 별도로 표기한다.
 
@@ -70,9 +70,9 @@ FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 
 공유 커널 후보는 Money, StayPeriod, Typed ID.
 
-### Step 6. 애그리거트 도출 + CRC 카드 (2026-09-07)
+### Step 6. 애그리거트 도출 + CRC 카드 (완료, 2026-12-22 v10: 결과 링크)
 
-자료 06. 예정 산출물은 FigJam 영역 6의 애그리거트 경계와 o2o-aggregates.md의 CRC 카드다. 해당 CRC 파일은 아직 확인하지 못했다. 영역 5는 컨텍스트 맵이다.
+자료 06. 산출물 [애그리거트와 CRC](06-2-o2o-aggregates.md), FigJam 영역 6. 애그리거트 7개.
 
 아래 4절의 불변식 후보를 입력으로 COT 절차를 적용한다.
 
@@ -82,11 +82,11 @@ FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 4. 경계 밖은 이벤트
 5. 작게 유지
 
-여기서 결론낼 것. 3절의 컨텍스트 간 원자성, ReleaseInventory를 원인별로 나눌지(핫스팟 2). Hold 흡수와 만료/해제 통합은 재검증 결함 때문에 v7에서 앞당겨 결정했다.
+여기서 결론낸 것. 3절의 컨텍스트 간 원자성은 같은 트랜잭션으로 묶었다. ReleaseInventory는 선점 반환(releaseHeld)과 판매분 반환(releaseSold)으로 나눴다(핫스팟 2). Hold 흡수와 만료/해제 통합은 재검증 결함 때문에 v7에서 앞당겨 결정했다.
 
-### Step 7. DbC 계약 명세
+### Step 7. DbC 계약 명세 (완료, 2026-12-22 v10: 결과 링크)
 
-자료 07. 산출물 aggregates 문서에 통합.
+자료 07. 산출물 [DbC 계약과 정책](06-4-o2o-contracts.md).
 
 | 요구사항 | DbC 분류 | 책임 컨텍스트 |
 |---|---|---|
@@ -101,9 +101,9 @@ FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY
 
 산출물 셋. 불변식 카탈로그, 행동별 Pre-Invariant-Post 계약표, 상태전이와 가드 표.
 
-### Step 8. 프로세스 정책 (Policy / Saga, 2026-09-07)
+### Step 8. 프로세스 정책 (Policy / Saga) (완료, 2026-12-22 v10: 결과 링크)
 
-자료 08. 예정 산출물은 FigJam 영역 7의 정책 지도와 o2o-policies.md의 정책 카드다. 해당 정책 카드 파일은 아직 확인하지 못했다.
+자료 08. 산출물 [정책 식별](04-5-o2o-policies-draft.md)과 [DbC 계약과 정책](06-4-o2o-contracts.md) 2절의 정책 카드. 정책 8개를 정했고 모두 Stateless로 판정했다. 이 중 후속이 남은 결제를 찾는 순찰 정책은 만들지 않았다. 아래는 판정하기 전의 표다.
 
 Step 3 이후 정한 Hold 종료 정책은 자료 03 기준으로 조기 도입이다. 여기서 재판정한다.
 
@@ -112,7 +112,7 @@ Saga 판정 기준 (v7 추가): 자료 08 기준으로 정책이 중간 상태�
 
 | 정책 이름 | 트리거 | 가드 | 실행 커맨드 | Saga 여부 |
 |---|---|---|---|---|
-| 결제 승인 시 예약 확정 | PaymentApproved | status == HELD, now < expiresAt | ConfirmBooking, CommitInventory × N | 3-2에 종속 |
+| 결제 승인 시 예약 확정 | PaymentApproved | status == HELD, 승인 시각 < expiresAt | ConfirmBooking, CommitInventory × N | 3-2에 종속 |
 | 승인 지연 시 자동 환불 | PaymentApproved | status == EXPIRED | RefundPayment | Stateless |
 | 결제 실패 시 만료 | PaymentFailed | attemptCount >= 3 | ExpireBooking(PAYMENT_FAILED) | Stateless |
 | TTL 만료 | 스케줄러 (시간 정책) | status == HELD, expiresAt <= now | ExpireBooking(TTL_EXPIRED) | Stateless |
@@ -124,9 +124,11 @@ v7의 "예약 생성 시 결제 요청" 행은 v8에서 삭제했다. RequestPay
 승인 지연 가드가 == EXPIRED인 이유 (v7): != HELD로 두면 중복 도착한 승인 콜백이 CONFIRMED 예약을 환불한다. 중복 승인은 결제 컨텍스트가 pgTransactionId로 걸러 이벤트를 다시 내지 않는다.
 ExpireBooking의 선행조건 status == HELD가 확정 예약을 보호한다.
 
-API 초안과의 시간 경계는 다음과 같다. 승인 처리 시 이미 expiresAt에 도달한 HELD는 먼저 만료시키고 지연 승인 환불로 처리한다. 스케줄러 실행이 늦었다는 이유로 만료된 예약을 확정하지 않는다. TTL 수치와 트랜잭션 구현 선택은 별도 미결 사항이다.
+승인과 만료가 겹치면 승인을 기록한 시각을 expiresAt과 비교한다(2026-12-22 v10). 예약이 아직 HELD일 때 승인 시각이 expiresAt보다 앞이면 처리가 늦어도 확정한다. 같거나 뒤면 환불하고 만료한다. 이미 EXPIRED로 저장된 뒤면 환불만 한다. 처음에는 처리하는 시각을 기준으로 삼았지만, 제때 승인된 결제가 처리 지연 때문에 취소되는 일을 줄이려고 2026-09-15 결정 B-02에서 바꿨다.
 
-### Step 9. 구현 매핑과 검증 (2026-09-07)
+### Step 9. 구현 매핑과 검증 (완료, 2026-12-22 v10: 결과 링크)
+
+산출물 [백엔드 구현 현황](../backend/README.md), [기능별 작업 계약](../harness/tasks/README.md).
 
 패키지 구조, Repository, Entity/VO, 구조 검사와 계약표의 테스트 변환을 다룬다. API 명세의 상태와 응답 모델이 JPA 모델의 구조를 그대로 결정하지는 않는다.
 
@@ -149,7 +151,7 @@ Step 9 이후 실제 작업은 초기 세팅, 백엔드와 테스트 코드, 프
 | B | RoomTypeInventory 루트 + 날짜 컬렉션 | 규칙 4 위반 (거대 애그리거트, 락 경쟁) |
 | C | A + 도메인 서비스가 조율, 강한 일관성 정책으로 문서화 | 규칙 3을 의도적 예외로 선언 |
 
-권고는 C다. 자료 07의 정책 분류에서 내부 정책은 동기 처리와 강한 일관성을 인정한다.
+결정은 C다(2026-12-22 v10: 권고에서 결정으로). InventoryAllocationService가 날짜 오름차순으로 행을 잠그고 전부 성공하거나 전부 실패하게 한다. 자료 07의 정책 분류에서 내부 정책은 동기 처리와 강한 일관성을 인정한다.
 
 ### 3-2. 컨텍스트 사이: 예약이 재고에 보내는 커맨드가 같은 트랜잭션인가 (2026-09-01 v7: 범위 확장)
 
@@ -170,7 +172,7 @@ RequestBooking이 성공하려면 InventoryHeld × N과 BookingCreated가 전부
 | 동기 + 별도 트랜잭션 | 재고 점유 먼저 커밋, 예약 생성 실패 시 보상 커맨드 | 중간 상태 노출. 보상 실패 시 재고 누수 |
 | Saga | 예약이 프로세스 상태를 들고 조율 | 복잡도 상승 |
 
-단일 모듈 전제이므로 첫 번째가 가능하고 가장 단순하다. 컨텍스트 경계를 트랜잭션이 넘는 구조임을 명시해야 하고, MSA로 쪼개면 이 지점이 Saga로 바뀐다. Step 6에서 확정한다.
+단일 모듈 전제이므로 첫 번째가 가능하고 가장 단순하다. 컨텍스트 경계를 트랜잭션이 넘는 구조임을 명시해야 하고, MSA로 쪼개면 이 지점이 Saga로 바뀐다. 첫 번째 안으로 정하고 그대로 구현했다(2026-12-22 v10).
 
 첫 번째 안을 택하면 자료 07의 분류에서 벗어난다 (v7 추가). 자료 07은 컨텍스트를 넘는 외부 정책을 비동기와 결과적 일관성으로 분류한다. 이 프로젝트는 단일 모듈이라는 이유로 예약과 재고 사이를 동기 강한 일관성으로 묶는 것이고, 이것이 자료의 일반 규칙에서 의도적으로 벗어나는 지점임을 Step 7 계약표 머리에 적는다.
 
@@ -223,7 +225,7 @@ Booking에 흡수했다. RequestBooking이 직접 건드리는 애그리거트�
 ### 쟁점 4. 검색은 도메인 모델을 쓰지 않는다
 조회 전용 쿼리와 DTO. 도메인 계산은 각 컨텍스트의 서비스를 호출하고 검색은 조합만 한다.
 
-### 쟁점 5. Payment의 식별 단위 (2026-09-01 v8 추가, Step 6에서 결정)
+### 쟁점 5. Payment의 식별 단위 (2026-09-01 v8 추가, 2026-12-22 v10: 결정 기록)
 attemptCount <= 3과 "예약당 APPROVED 하나"를 Payment 내부 불변식으로 두려면 Payment가 예약당 하나이고 시도 목록을 안에 들어야 한다.
 
 | 안 | 내용 | 대가 |
@@ -231,7 +233,7 @@ attemptCount <= 3과 "예약당 APPROVED 하나"를 Payment 내부 불변식으�
 | 예약당 하나 + 시도 목록 | Payment(bookingId) 안에 PaymentAttempt N개. 불변식 둘을 안에서 지킨다 | 시도 상태 FAILED 이후 새 시도를 여는 전이가 필요. 자료 07 기준 역행이 아니라 새 하위 엔티티 생성으로 모델링해야 한다 |
 | 시도당 하나 | Payment 하나가 시도 하나. 단순 | attemptCount와 "예약당 하나"가 애그리거트 밖(도메인 서비스 또는 DB 제약)으로 나간다 |
 
-지금 4-1이 둘을 Payment 불변식으로 분류했으므로 첫째 안을 전제로 쓰고 있다. Step 6에서 확정한다.
+첫째 안으로 정했다. Payment는 예약당 하나이고 결제 시도 목록을 안에 둔다.
 
 ## 6. JPA 엔티티를 도메인 모델로 쓸 때의 규칙
 
