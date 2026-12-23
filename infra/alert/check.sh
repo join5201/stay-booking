@@ -111,7 +111,10 @@ if docker info > /dev/null 2>&1; then
     done
     # 교체는 배포 잠금 안에서만 돈다. 잠금이 비었는데 임시 Nginx가 있으면 교체가 끊긴 것이다.
     # 잠금이 잡혀 있으면 교체 중인지 끊긴 것인지 아직 모른다. 이미 보낸 장애를 회복으로 바꾸지 않고 판정을 미룬다
-    if [ -n "$(docker ps -aq --filter 'name=^o2o-nginx-temp$')" ]; then
+    # 임시 Nginx가 있는지 읽지 못했을 때도 미룬다
+    if ! temp=$(docker ps -aq --filter 'name=^o2o-nginx-temp$'); then
+      HOLD=container-nginx-temp
+    elif [ -n "$temp" ]; then
       if flock -n /run/o2o-ops.lock true; then
         echo "container-nginx-temp 앞문 교체가 중간에 끊김. 재부팅하지 말고 sh /var/lib/o2o-ops/replace-nginx.sh" >> "$FAILS"
       else
