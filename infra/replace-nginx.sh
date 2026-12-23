@@ -89,10 +89,10 @@ rules_drop() {
   rules
   [ -z "$RULES" ] || { log "규칙을 빼지 못했다. 임시 Nginx를 남기고 멈춘다"; exit 1; }
 }
-# 서버에 열린 80과 443으로 원래 Nginx가 응답하면 참. 도커 네트워크의 게이트웨이는 서버 자신의 주소다.
+# 서버에 열린 80과 443으로 원래 Nginx가 응답하면 참. 바깥으로 나갈 때 쓰는 서버 주소(EC2에서는 공인 주소가 가리키는 주소)로 본다.
 # 서버가 자기 주소로 보낸 접속은 위 규칙을 지나지 않아, 임시 Nginx가 손님을 받는 동안에도 원래 Nginx의 공개 포트를 볼 수 있다. 새 정의에서 포트가 빠진 것을 잡는다
 published() {
-  host=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' "$(main_id)" | awk '{print $1}')
+  host=$(curl -sk -o /dev/null -w '%{local_ip}' --max-time 3 "https://$SITE/") || return 1
   for url in "https://$SITE/" "http://$SITE/"; do
     curl -sk -o /dev/null --max-time 3 --resolve "$SITE:443:$host" --resolve "$SITE:80:$host" "$url" || return 1
   done
@@ -185,14 +185,16 @@ if ! timeout 60 docker compose run -d --no-deps --name "$TEMP" -p 127.0.0.1:1808
   exit 1
 fi
 
+# 옛 Nginx가 200을 못 주었어도 임시가 200을 주면 새 Nginx도 200을 줄 때만 넘긴다. 나아진 응답을 도로 나쁘게 하지 않는다
+[ "$LAST" != 200 ] || WANT=200
+
 # 4. 새 접속을 임시 Nginx로 돌린다. 공개 주소로 나갔다 들어온 접속에 임시 Nginx가 답한 것을 확인한 뒤에만 옛것을 내린다.
-# 옛 Nginx가 답했을 수도 있으므로 표시를 붙여 보내고 임시 Nginx의 접속 기록에서 그 표시를 찾는다
+# 옛 Nginx가 답했을 수도 있으므로 접속마다 다른 표시를 붙여 보내고, 응답을 받은 그 접속이 임시 Nginx의 기록에 있는지 본다
 rule_add "$(ip_of "$TEMP")"
 # 접속 하나가 길에서 사라진 것으로 배포를 되돌리지 않도록 세 번까지 본다
-MARK="o2o-replace-$$-$(date +%s)"
-SEEN=000
-REACHED=0
-for _ in 1 2 3; do
+for i in 1 2 3; do
+  MARK="o2o-replace-$$-$(date +%s)-$i"
+  REACHED=0
   SEEN=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 "https://$SITE/?$MARK") || true
   sleep 0.5
   if docker logs "$TEMP" 2>&1 | grep -q "$MARK"; then REACHED=1; fi
