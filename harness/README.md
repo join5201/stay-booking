@@ -1,7 +1,9 @@
 # harness/
 
 최초 작성: 2026-09-08
-최종 갱신: 2026-09-25 (지금 상태 표 하네스 행에 CI. PR 212, 이슈 211. 그 전 2026-09-23 지금 상태 표의 설계 Step 9 행과 백엔드 행을 main 기준으로. 이슈 194. 그 전 같은 날 지금 상태 표 하네스 행의 스킬 경로와 링크, PR 193. 이슈 192. 그 전 2026-09-21 지금 상태 표의 하네스 행에 스킬 폴더 o2o-harness. PR 190. 같은 날 앞서 루트 README의 내용을 이 파일로 옮겼다. 옛 판에서 무엇이 들어가는가, 왜 한 폴더로 묶는가, 폴더 일곱의 평가 입력 칸, 한 줄 규칙, 여기 없는 것, 디렉터리 개편 이력을 가져왔다. 링크는 이 폴더 기준으로 고쳤다. 이슈 74 문단은 해결되어 뺐다. 두 파일의 앞 판 갱신 이력은 git log)
+최종 갱신: 2026-12-22 (첫 문단, 범위 행에 배포, 지금 상태 표. 앞의 이력은 git log)
+
+AI로 개발할 때 쓰는 규칙과 기록을 모은 폴더다. Claude Code가 만들고, 만든 대화를 모르는 Codex가 평가하고, 무엇을 고칠지는 사람이 정한다.
 
 무엇이 들어가는가: 하네스 전부다. 파일 규약, 검사 스크립트, 기록 규칙, 프롬프트 양식, 그리고 그것들을 그렇게 정한 근거.
 
@@ -56,7 +58,7 @@
 |---|---|
 | 백엔드 | Spring 기반 Java, MySQL |
 | 프론트 | Next.js. [frontend/](../frontend/README.md) |
-| 범위 | 로컬 개발과 검증까지. 배포와 운영 제외 |
+| 범위 | 로컬 개발과 검증, EC2 한 대 배포와 로그 조회까지. 실서비스 운영 제외 |
 | 검사 스크립트 | Node |
 
 ## 규칙 파일
@@ -172,16 +174,17 @@ CLAUDE.md와 AGENTS.md 둘을 잇지 않았다. AGENTS.md의 소스 수정 금�
 
 마스터 프롬프트는 최신 판만 적었다. 앞 판은 같은 폴더에 판 번호 없는 이름으로 남아 있다.
 
-## 지금 상태 (2026-09-25 하네스 행에 CI. 2026-09-23 스킬 경로. 같은 날 설계 Step 9 행과 백엔드 행)
+## 지금 상태 (2026-12-22)
 
 | 항목 | 상태 |
 |---|---|
-| 설계 Step 1부터 7 | 완료 |
-| 설계 Step 8 | task-S8 R1 반영과 결정 완료. 확정본의 document/ 착지가 남았다 |
-| 설계 Step 9 | 백엔드 계약 여섯 전부 main 병합(task-S9-catalog, inventory-rate, promotion-search, booking, payment, booking-lifecycle). MVP 블라인드 평가 라운드는 2026-09-16 마감. 숙소와 예약과 결제는 R1 반영 병합(PR 145, 156, 175). 재고와 요금은 R2 보류라 최종 완료 판단이 미완료. 프로모션과 검색 R1은 패스. 프론트 계약은 아래 프론트 행 |
-| 하네스 H0부터 H6 | 완료. 검사기와 양식과 기록 규칙과 작업 계약이 다 있다. 반복 절차는 스킬 폴더 [.claude/skills](../.claude/skills/README.md)의 스킬 넷(round, progress-row, approval-request, guarded-paths)이 연다(PR 190, PR 193). PR과 main push마다 [.github/workflows/ci.yml](../.github/workflows/ci.yml)이 백엔드 테스트와 검사기를 돌린다(PR 212) |
-| 백엔드 | 묶음 일곱의 40 단위 전부 main(PR 138에서 40 중 40). 검증 시나리오 30 중 30 통과. 묶음별 표는 [backend/](../backend/README.md) 6절 |
-| 프론트 | task-S9-frontend T1부터 T10 main 병합(PR 152, 154, 159, 161, 164, 168, 171, 173, 176, 183). R1 평가 라운드 준비 끝(PR 187. 프론트 평가 축 여섯, 요청문 A와 B, 검사 스크립트). 다음은 Codex A와 B 리포트와 결정표. [frontend/](../frontend/README.md) |
+| 설계 Step 1부터 9 | 완료. 단계별 결과는 [설계 진행 계획](../document/01-o2o-ddd-plan.md) |
+| 백엔드 | 계획한 40개 기능 모두 main에 병합. 표는 [backend/](../backend/README.md) 6절 |
+| 프론트 | 계획한 화면 모두 main에 병합. 목록은 [frontend/](../frontend/README.md) 3절 |
+| 블라인드 평가 | 숙소, 예약, 결제는 평가 결과를 반영했다. 재고와 요금은 첫 평가만 하고 두 번째는 보류했다. 프로모션과 검색은 평가하지 않고 넘어갔다. 프론트는 평가 요청문까지 준비했고 평가 리포트는 없다 |
+| 검사기와 CI | PR과 main push마다 [ci.yml](../.github/workflows/ci.yml)이 백엔드 테스트와 검사기를 돌린다 |
+| 스킬 | 반복 절차 넷을 [.claude/skills](../.claude/skills/README.md)에 두었다 |
+| 배포 | main에 병합하면 [deploy.yml](../.github/workflows/deploy.yml)이 EC2 한 대에 배포한다. 장애 때 볼 순서는 [대응서](../infra/runbook.md) |
 
 이 표는 요약이고 정본이 아니다. 현재 위치의 정본은 [progress.md](state/progress.md)이고 그 Task의 마지막 행이다.
 
