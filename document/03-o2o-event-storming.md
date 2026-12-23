@@ -1,7 +1,9 @@
 # O2O 숙박 예약 이벤트 스토밍
 
+> 설계 당시 기록이다. 결제 승인과 만료가 겹칠 때의 기준은 뒤에 승인을 기록한 시각으로 바뀌었고, 순찰 정책(T2)과 정산 표식(SettlePayment)은 만들지 않았다. 지금 규칙은 [API 명세](11-o2o-api-spec.md)에 있다.
+
 최초 작성: 2026-08-27
-최종 갱신: 2026-09-09 v13 (task-S8 08-3 결정 반영. 결제 이벤트 페이로드 절 신설, 5-3 종료 조건과 경합 처리를 C-6과 C-7로 교체, 6절 Payment 행에 시도 종류. v12의 09-1 델타 판정 위에서 만들었다)
+최종 갱신: 2026-12-22 (맨 위에 안내 한 줄). 그 전 2026-09-09 v13 (task-S8 08-3 결정 반영. 결제 이벤트 페이로드 절 신설, 5-3 종료 조건과 경합 처리를 C-6과 C-7로 교체, 6절 Payment 행에 시도 종류. v12의 09-1 델타 판정 위에서 만들었다)
 단계: Big Picture 완료, Step 2.5 엔티티별 그룹핑 완료
 입력: 02-o2o-feature-list.md, harness/project-sync/09-1-o2o-board-v2.md 10절, harness/decisions/decisions-09-1.md, 08-3 6절 C-6과 C-7과 C-11, harness/decisions/decisions-08-3.md
 후속: 04-o2o-commands-actors.md

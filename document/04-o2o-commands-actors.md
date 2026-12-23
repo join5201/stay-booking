@@ -1,7 +1,9 @@
 # O2O 숙박 예약 책임-협력 지도 (Step 3)
 
+> 설계 당시 기록이다. 결제 승인과 만료가 겹칠 때의 기준은 뒤에 승인을 기록한 시각으로 바뀌었고, 순찰 정책(T2)과 정산 표식(SettlePayment)은 만들지 않았다. 지금 규칙은 [API 명세](11-o2o-api-spec.md)에 있다.
+
 최초 작성: 2026-08-27
-최종 갱신: 2026-09-08 v10 (08-3 결정 반영: SettlePayment로 커맨드 23, RefundPayment 시그니처, 발견 3 체인표를 04-5 v2 신 정책 번호로, ConfirmBooking 발신 정책에 T1과 T2)
+최종 갱신: 2026-12-22 (맨 위에 안내 한 줄). 그 전 2026-09-08 v10 (08-3 결정 반영: SettlePayment로 커맨드 23, RefundPayment 시그니처, 발견 3 체인표를 04-5 v2 신 정책 번호로, ConfirmBooking 발신 정책에 T1과 T2)
 자료: 04 책임 주도 설계(RDD)와 행위자-명령 매핑
 입력: 03-o2o-event-storming.md 이벤트 22개, 08-3 6절 C-1과 C-11
 FigJam 보드: https://www.figma.com/board/ffhYVMh8awMBfqLinXFMDY 영역 3
