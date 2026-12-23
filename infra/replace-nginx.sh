@@ -27,6 +27,8 @@
 #     새 정의나 설정이 잘못됐다. 바로 위에 찍힌 임시 Nginx 로그를 본다. 손님은 옛 Nginx가 그대로 받는다
 #   바깥에서 온 접속이 임시 Nginx에 닿지 않는다. 규칙을 빼고 멈춘다
 #     방화벽이나 도커 규칙이 임시 Nginx를 막는다. iptables -S FORWARD와 DOCKER를 본다. 손님은 옛 Nginx가 받는다
+#   임시 Nginx를 조회하지 못했다. 아무것도 치우지 않고 멈춘다
+#     도커가 응답하지 않는다. docker ps -a를 직접 돌려 본 뒤 다시 돌린다
 #   새 Nginx가 응답하지 않는다. 임시 Nginx가 손님을 받는 채로 멈춘다
 #     docker compose logs nginx로 고친 뒤 다시 돌린다. 서버를 재부팅하지 않는다. 규칙이 사라진다
 #   새 Nginx가 응답하지 않는다(코드 200, 공개 포트 80이나 443에서 응답 없음). ...
@@ -54,6 +56,11 @@ main_id() {
   t=$(temp_id)
   docker compose ps -aq --no-trunc nginx | grep -vxF "${t:-없음}" || true
 }
+# 임시 Nginx가 떠 있으면 참. 조회하지 못한 것을 꺼진 것으로 여기면 손님을 받는 임시 Nginx를 치우게 되므로 멈춘다
+temp_up() {
+  state=$(docker ps -a --filter "name=^$TEMP\$" --format '{{.State}}') || { log "임시 Nginx를 조회하지 못했다. 아무것도 치우지 않고 멈춘다"; exit 1; }
+  [ "$state" = running ]
+}
 running() { [ -n "$1" ] && [ "$(docker inspect -f '{{.State.Running}}' "$1" 2> /dev/null)" = true ]; }
 ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" | awk '{print $1}'; }
 # 컨테이너에 바로 물은 첫 화면의 상태 코드. 응답이 없으면 000
@@ -77,8 +84,9 @@ rules() {
   all=$(iptables -w -t nat -S PREROUTING) || { log "방화벽 규칙을 읽지 못했다. 아무것도 치우지 않고 멈춘다"; exit 1; }
   RULES=$(echo "$all" | grep -- "--comment $TAG " || true)
 }
+# 새 접속을 $1로 돌린다. $2가 있으면 그 주소에서 온 접속만 돌린다
 rule_add() {
-  iptables -w -t nat -I PREROUTING -p tcp -m addrtype --dst-type LOCAL -m multiport --dports 80,443 \
+  iptables -w -t nat -I PREROUTING ${2:+-s "$2"} -p tcp -m addrtype --dst-type LOCAL -m multiport --dports 80,443 \
     -m comment --comment "$TAG" -j DNAT --to-destination "$1"
 }
 # 이 스크립트가 넣은 규칙만 모두 뺀다
@@ -97,9 +105,25 @@ published() {
     curl -sk -o /dev/null --max-time 3 --resolve "$SITE:443:$host" --resolve "$SITE:80:$host" "$url" || return 1
   done
 }
-# 원래 Nginx가 $1 코드를 주고 공개 포트로도 응답하면 참. 이것이 참일 때만 임시 Nginx를 치운다
+# 원래 Nginx가 $1 코드를 주고 공개 포트로도 응답하면 참. 이것이 참일 때만 임시 Nginx를 치운다.
+# 임시 Nginx가 지금 손님에게 200을 주고 있으면 $1과 상관없이 원래 Nginx도 200을 주어야 한다
 main_ok() {
-  wait_code "$(main_id)" "$1" || return 1
+  need=$1
+  dead=0
+  rules
+  if [ -n "$RULES" ]; then
+    if temp_up && wait_code "$TEMP" any; then
+      [ "$LAST" != 200 ] || need=200
+    else
+      dead=1
+    fi
+  fi
+  wait_code "$(main_id)" "$need" || return 1
+  # 죽은 임시 Nginx로 보내는 규칙이 남으면 원래 Nginx가 살아나도 새 접속이 닿지 않는다. 아래 공개 포트 확인도 그 규칙에 막힌다
+  if [ "$dead" = 1 ]; then
+    log "임시 Nginx가 응답하지 않아 새 접속을 원래 Nginx로 돌린다"
+    rules_drop
+  fi
   published || { LAST="$LAST, 공개 포트 80이나 443에서 응답 없음"; return 1; }
 }
 # 새 정의와 다르거나 이미지가 바뀌었으면 참. 읽지 못하면 멈춘다
@@ -109,6 +133,20 @@ outdated() {
   [ -n "$want" ] && [ -n "$image" ] || { log "Nginx 정의를 읽지 못했다"; exit 1; }
   [ "$want" = "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$1")" ] || return 0
   [ "$(docker image inspect -f '{{.Id}}' "$image" 2> /dev/null)" = "$(docker inspect -f '{{.Image}}' "$1")" ] || return 0
+  return 1
+}
+# 공개 주소로 나갔다 들어온 접속에 임시 Nginx가 답하면 참. 옛 Nginx가 답했을 수도 있으므로 접속마다 다른 표시를 붙여 보내고,
+# 응답을 받은 그 접속이 임시 Nginx의 기록에 있는지 본다. 접속 하나가 길에서 사라진 것으로 배포를 되돌리지 않도록 세 번까지 본다
+through_temp() {
+  for i in 1 2 3; do
+    mark="$TAG-$$-$(date +%s)-$i"
+    reached=0
+    SEEN=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 "https://$SITE/?$mark") || true
+    sleep 0.5
+    if docker logs "$TEMP" 2>&1 | grep -q "$mark"; then reached=1; fi
+    [ "$SEEN" = 000 ] || [ "$reached" = 0 ] || return 0
+  done
+  log "바깥에서 온 접속이 임시 Nginx에 닿지 않는다(응답 $SEEN, 임시 Nginx의 접속 기록 $reached). 규칙을 빼고 멈춘다"
   return 1
 }
 # 규칙을 빼 새 접속을 원래 Nginx로 돌리고 임시 Nginx를 정리한다. 원래 Nginx가 응답할 때만 부른다
@@ -145,18 +183,16 @@ fi
 SITE=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/nginx/server/server.conf)
 [ -n "$SITE" ] || { log "server.conf에 server_name이 없다"; exit 1; }
 
-# 1. 앞 실행이 끊긴 흔적을 먼저 치운다. 임시 Nginx가 손님에게 200을 주고 있으면 원래 Nginx도 200을 줄 때만 넘긴다
+# 1. 앞 실행이 끊긴 흔적을 먼저 치운다
 MAIN=$(main_id)
 rules
 if [ -n "$RULES" ] || [ -n "$(temp_id)" ]; then
-  KEEP=any
-  if [ -n "$RULES" ] && [ "$(code "$TEMP")" = 200 ]; then KEEP=200; fi
-  if running "$MAIN" && main_ok "$KEEP"; then
+  if running "$MAIN" && main_ok any; then
     log "앞 교체가 끊긴 흔적을 치운다. 원래 Nginx가 응답한다($LAST)"
     clear_temp
   else
     log "앞 교체가 끊겼고 원래 Nginx가 꺼졌거나 임시 Nginx만큼 응답하지 않는다. 정의대로 다시 띄운다"
-    finish "$KEEP"
+    finish any
   fi
   MAIN=$(main_id)
 fi
@@ -185,26 +221,14 @@ if ! timeout 60 docker compose run -d --no-deps --name "$TEMP" -p 127.0.0.1:1808
   exit 1
 fi
 
-# 옛 Nginx가 200을 못 주었어도 임시가 200을 주면 새 Nginx도 200을 줄 때만 넘긴다. 나아진 응답을 도로 나쁘게 하지 않는다
-[ "$LAST" != 200 ] || WANT=200
-
-# 4. 새 접속을 임시 Nginx로 돌린다. 공개 주소로 나갔다 들어온 접속에 임시 Nginx가 답한 것을 확인한 뒤에만 옛것을 내린다.
-# 옛 Nginx가 답했을 수도 있으므로 접속마다 다른 표시를 붙여 보내고, 응답을 받은 그 접속이 임시 Nginx의 기록에 있는지 본다
+# 4. 새 접속을 임시 Nginx로 돌린다. 먼저 이 서버가 공개 주소로 보낸 접속만 돌려 길을 확인하고, 되면 손님 접속을 돌린다.
+# 처음부터 모두 돌리면 길이 막혔을 때 확인하는 몇 초 동안 손님 접속이 실패한다. 서버가 공개 주소로 보낸 접속은 그 공개 주소에서 온 것으로 들어온다
+SELF=$(curl -sk -o /dev/null -w '%{remote_ip}' --max-time 3 "https://$SITE/") || true
+[ -n "$SELF" ] || { log "공개 주소로 접속하지 못했다. 바꾸지 않고 멈춘다"; clear_temp; exit 1; }
+rule_add "$(ip_of "$TEMP")" "$SELF"
+through_temp || { clear_temp; exit 1; }
 rule_add "$(ip_of "$TEMP")"
-# 접속 하나가 길에서 사라진 것으로 배포를 되돌리지 않도록 세 번까지 본다
-for i in 1 2 3; do
-  MARK="o2o-replace-$$-$(date +%s)-$i"
-  REACHED=0
-  SEEN=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 "https://$SITE/?$MARK") || true
-  sleep 0.5
-  if docker logs "$TEMP" 2>&1 | grep -q "$MARK"; then REACHED=1; fi
-  [ "$SEEN" = 000 ] || [ "$REACHED" = 0 ] || break
-done
-if [ "$SEEN" = 000 ] || [ "$REACHED" = 0 ]; then
-  log "바깥에서 온 접속이 임시 Nginx에 닿지 않는다(응답 $SEEN, 임시 Nginx의 접속 기록 $REACHED). 규칙을 빼고 멈춘다"
-  clear_temp
-  exit 1
-fi
+through_temp || { clear_temp; exit 1; }
 sleep "$SETTLE"
 log "새 접속은 임시 Nginx가 받는다"
 

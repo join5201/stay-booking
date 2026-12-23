@@ -257,14 +257,16 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 | 멈춘 곳 | 손님을 받는 것 |
 |---|---|
 | 임시 Nginx를 띄움 | 옛 Nginx |
-| 방화벽 규칙을 넣음 | 새 접속은 임시 Nginx |
+| 첫 방화벽 규칙을 넣음. 서버가 보낸 확인 접속만 돌린다 | 옛 Nginx |
+| 둘째 방화벽 규칙을 넣음 | 새 접속은 임시 Nginx |
 | 옛 Nginx를 내림 | 임시 Nginx만 |
 | 새 Nginx가 뜸 | 임시 Nginx. 규칙을 빼면 새 Nginx |
+| 교체 중에 임시 Nginx가 죽음 | 원래 Nginx가 다시 뜰 때까지 없음. 뜨면 스크립트가 규칙을 뺀다 |
 
 멈췄으면 아래 마지막 명령을 돌린다. 배포가 새 판의 교체 스크립트를 /var/lib/o2o-ops에 사본으로 두므로 코드가 이전 판으로 돌아가 있어도 된다. 남은 규칙과 임시 Nginx를 보고 이어서 끝낸다.
 
 ```sh
-iptables -t nat -S PREROUTING | grep o2o-nginx-replace   # 새 접속을 임시 Nginx로 보내는 규칙. 없으면 원래 Nginx가 받는다
+iptables -t nat -S PREROUTING | grep o2o-nginx-replace   # 임시 Nginx로 보내는 규칙. -s가 붙은 것은 확인용이고, 붙지 않은 것이 없으면 원래 Nginx가 받는다
 docker ps -a --format '{{.Names}} {{.Status}}' | grep nginx
 docker compose logs --tail 50 nginx
 sh /var/lib/o2o-ops/replace-nginx.sh                     # 교체 끝이나 정의가 그대로다가 찍히면 됐다

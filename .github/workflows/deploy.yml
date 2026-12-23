@@ -110,7 +110,7 @@ jobs:
           TAG: ${{ steps.target.outputs.tag }}
         run: |
           # 서버 쪽 최악은 잠금 900초, 받기 300초, 새 칸 기동 300초, 나머지 기동과 설정 반영 120초씩을 새 판과 되돌린 판에서,
-          # 넘김과 정리 120초, 앞문 교체를 새 판과 되돌린 판에서 합쳐 390초, 2490초. 2650초로 감싸고 그보다 오래 읽는다
+          # 넘김과 정리 120초, 앞문 교체를 새 판과 되돌린 판에서 합쳐 450초, 2550초. 2650초로 감싸고 그보다 오래 읽는다
           CMD="cd /opt/o2o && git fetch -q origin $SHA && git show $SHA:infra/deploy.sh > /tmp/o2o-deploy.sh && sh /tmp/o2o-deploy.sh $SHA $TAG"
           ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
             --parameters "{\"commands\":[\"$CMD\"],\"executionTimeout\":[\"2650\"]}" \
