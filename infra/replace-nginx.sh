@@ -28,6 +28,7 @@
 #   바깥에서 온 https 접속이 임시 Nginx에 닿지 않는다. 규칙을 빼고 멈춘다
 #     방화벽이나 도커 규칙이 임시 Nginx를 막는다. iptables -S FORWARD와 DOCKER를 본다. 손님은 옛 Nginx가 받는다
 #   임시 Nginx를 조회하지 못했다. 아무것도 치우지 않고 멈춘다
+#   원래 Nginx를 조회하지 못했다. 아무것도 바꾸지 않고 멈춘다
 #     도커가 응답하지 않는다. docker ps -a를 직접 돌려 본 뒤 다시 돌린다
 #   새 Nginx가 응답하지 않는다. 임시 Nginx가 손님을 받는 채로 멈춘다
 #     docker compose logs nginx로 고친 뒤 다시 돌린다. 서버를 재부팅하지 않는다. 규칙이 사라진다
@@ -52,9 +53,16 @@ DRAIN=30
 log() { echo "$(date -u +%FT%TZ) $*"; }
 temp_id() { docker ps -aq --no-trunc --filter "name=^$TEMP\$"; }
 # ps -a에는 compose run으로 띄운 임시 Nginx도 같은 서비스로 나온다. 빼지 않으면 둘을 하나로 다룬다
-main_id() {
-  t=$(temp_id)
-  docker compose ps -aq --no-trunc nginx | grep -vxF "${t:-없음}" || true
+# 조회하지 못한 것을 없음으로 여기면 켜져 있는 Nginx를 임시 없이 다시 만들어 사이트가 끊기므로 멈춘다
+find_main() {
+  { ids=$(docker compose ps -aq --no-trunc nginx) && t=$(temp_id); } || lost
+  MAIN=$(echo "$ids" | grep -vxF "${t:-없음}" || true)
+}
+lost() { log "원래 Nginx를 조회하지 못했다. 아무것도 바꾸지 않고 멈춘다"; exit 1; }
+main_up() {
+  [ -n "$MAIN" ] || return 1
+  state=$(docker inspect -f '{{.State.Running}}' "$MAIN") || lost
+  [ "$state" = true ]
 }
 # 임시 Nginx가 떠 있으면 참. 조회하지 못한 것을 꺼진 것으로 여기면 손님을 받는 임시 Nginx를 치우게 되므로 멈춘다
 temp_up() {
@@ -133,22 +141,22 @@ need() {
 }
 # 원래 Nginx가 넘겨받을 수 있으면 참. 이것이 참일 때만 임시 Nginx를 치운다
 main_ok() {
+  find_main
   need "$1"
-  wait_code "$(main_id)" "$NEED" || return 1
+  wait_code "$MAIN" "$NEED" || return 1
   published || { LAST="$LAST, 공개 포트 80이나 443에서 응답 없음"; return 1; }
   [ "$LAST" != 200 ] || return 0
   # 200이 아닌 채로 넘기려면 임시 Nginx를 한 번 더 본다. 그사이 200으로 나아졌을 수 있다
   need "$1"
-  [ "$NEED" != 200 ] || wait_code "$(main_id)" 200
+  [ "$NEED" != 200 ] || wait_code "$MAIN" 200
 }
 # 새 정의와 다르거나 이미지가 바뀌었으면 참. 읽지 못하면 멈춘다
 outdated() {
   want=$(docker compose config --hash nginx | awk '{print $2}')
   image=$(docker compose config --images nginx | head -n 1)
   [ -n "$want" ] && [ -n "$image" ] || { log "Nginx 정의를 읽지 못했다"; exit 1; }
-  [ "$want" = "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$1")" ] || return 0
-  [ "$(docker image inspect -f '{{.Id}}' "$image" 2> /dev/null)" = "$(docker inspect -f '{{.Image}}' "$1")" ] || return 0
-  return 1
+  have=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}}' "$MAIN") || lost
+  [ "$want $(docker image inspect -f '{{.Id}}' "$image" 2> /dev/null)" != "$have" ]
 }
 # 공개 주소의 443과 80으로 나갔다 들어온 접속에 임시 Nginx가 답하면 참. 옛 Nginx가 답했을 수도 있으므로 접속마다 다른 표시를 붙여 보내고,
 # 응답을 받은 그 접속이 임시 Nginx의 기록에 있는지 본다. 접속 하나가 길에서 사라진 것으로 배포를 되돌리지 않도록 세 번까지 본다
@@ -200,29 +208,29 @@ SITE=$(awk '$1 == "server_name" { sub(";", "", $2); print $2; exit }' infra/ngin
 [ -n "$SITE" ] || { log "server.conf에 server_name이 없다"; exit 1; }
 
 # 1. 앞 실행이 끊긴 흔적을 먼저 치운다. 손님을 돌리는 규칙이 없으면 손님은 원래 Nginx로 가고 있으므로 흔적만 치운다
-MAIN=$(main_id)
+find_main
 if diverted; then
-  if running "$MAIN" && main_ok any; then
+  if main_up && main_ok any; then
     log "앞 교체가 끊긴 흔적을 치운다. 원래 Nginx가 응답한다($LAST)"
     clear_temp
   else
     log "앞 교체가 끊겼고 원래 Nginx가 꺼졌거나 임시 Nginx만큼 응답하지 않는다. 정의대로 다시 띄운다"
     finish any
   fi
-  MAIN=$(main_id)
+  find_main
 elif [ -n "$RULES" ] || [ -n "$(temp_id)" ]; then
   log "앞 교체가 손님을 넘기기 전에 끊겼다. 흔적을 치운다"
   clear_temp
 fi
 
 # 2. 꺼져 있으면 지킬 접속이 없으므로 바로 띄운다
-if ! running "$MAIN"; then
+if ! main_up; then
   log "Nginx가 꺼져 있어 바로 띄운다"
   finish any
   log "끝"
   exit 0
 fi
-if ! outdated "$MAIN"; then
+if ! outdated; then
   log "Nginx 정의가 그대로다. 바꾸지 않는다"
   exit 0
 fi
@@ -256,5 +264,6 @@ T0=$(date +%s)
 docker compose stop -t "$DRAIN" nginx
 [ $(($(date +%s) - T0)) -lt "$DRAIN" ] || log "옛 Nginx 정리 ${DRAIN}초 초과. 남은 응답은 끊었다"
 finish "$WANT"
-if outdated "$(main_id)"; then log "바꿨는데 정의가 다르다고 나온다. docker compose ps -a nginx를 본다"; exit 1; fi
+find_main
+if outdated; then log "바꿨는데 정의가 다르다고 나온다. docker compose ps -a nginx를 본다"; exit 1; fi
 log "교체 끝. 첫 화면 $LAST"
