@@ -1,7 +1,7 @@
 # 장애 대응서
 
 최초 작성: 2026-12-02
-최종 갱신: 2026-12-22 (2, 3, 4절 앞문 교체. 그 전 2026-12-09 5절 비밀번호 파일. 2026-12-03 2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
+최종 갱신: 2026-12-23 (4절 교체 스크립트 사본 경로. 그 전 2026-12-22 2, 3, 4절 앞문 교체. 그 전 2026-12-09 5절 비밀번호 파일. 2026-12-03 2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
 
 알림 메일을 받았을 때 무엇을 보고 어떻게 고치는지 적는다. 메일 제목의 키로 2절의 같은 이름 절을 찾는다.
 
@@ -250,7 +250,7 @@ docker compose ps
 
 HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같은 스크립트, 감시 도구)는 넘김 순간 한 건이 연결 끊김으로 실패할 수 있다. reload가 옛 일꾼의 쉬는 연결을 닫을 때 그 연결로 보낸 요청이다. 같은 실측에서 468건 중 한 건이었다. 그런 클라이언트에는 재시도를 넣는다.
 
-### 앞문 교체 (2026-12-22)
+### 앞문 교체 (2026-12-22. 2026-12-23 사본 경로)
 
 **앞문의 이미지나 포트처럼 컨테이너를 만들 때 정하는 값이 바뀌면 infra/replace-nginx.sh가 임시 Nginx로 손님을 돌리고 바꾼다.** 배포가 부르고, 바뀐 것이 없으면 아무것도 하지 않는다. 손으로 `docker compose up -d`를 돌리면 이 순서를 건너뛰어 사이트가 1~2초 끊긴다.
 
@@ -261,13 +261,13 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 | 옛 Nginx를 내림 | 임시 Nginx만 |
 | 새 Nginx가 뜸 | 임시 Nginx. 규칙을 빼면 새 Nginx |
 
-멈췄으면 같은 명령을 다시 돌린다. 남은 규칙과 임시 Nginx를 보고 이어서 끝낸다.
+멈췄으면 아래 마지막 명령을 돌린다. 배포가 새 판의 교체 스크립트를 /var/lib/o2o-ops에 사본으로 두므로 코드가 이전 판으로 돌아가 있어도 된다. 남은 규칙과 임시 Nginx를 보고 이어서 끝낸다.
 
 ```sh
 iptables -t nat -S PREROUTING | grep o2o-nginx-replace   # 새 접속을 임시 Nginx로 보내는 규칙. 없으면 원래 Nginx가 받는다
 docker ps -a --format '{{.Names}} {{.Status}}' | grep nginx
 docker compose logs --tail 50 nginx
-sh infra/replace-nginx.sh                                 # 교체 끝이나 정의가 그대로다가 찍히면 됐다
+sh /var/lib/o2o-ops/replace-nginx.sh                     # 교체 끝이나 정의가 그대로다가 찍히면 됐다
 ```
 
 **규칙이 남아 있는 동안 서버를 재부팅하거나 임시 Nginx를 지우지 않는다.** 규칙은 메모리에만 있다. 새 Nginx가 뜨지 못하는 상태에서 재부팅하면 받을 것이 없다. 다시 돌려도 새 Nginx가 뜨지 않으면 로그의 원인을 고친 커밋을 배포한다. 배포도 같은 스크립트로 이어서 끝낸다.
@@ -323,7 +323,7 @@ fit() {
   sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env && grep -qx "COMPOSE_PROFILES=$C" .env \
     || { echo "멈춤: .env 쓰기 실패"; exit 1; }
   # 배포가 앞문을 바꾸는 중에 끊기면 nginx가 꺼져 있고 임시 Nginx가 받고 있을 수 있다. 이어서 끝내면 방금 쓴 칸 파일을 읽고 뜬다
-  O2O_OPS_LOCKED=1 sh infra/replace-nginx.sh || { echo "멈춤: 앞문 맞추기 실패"; exit 1; }
+  O2O_OPS_LOCKED=1 sh /var/lib/o2o-ops/replace-nginx.sh || { echo "멈춤: 앞문 맞추기 실패"; exit 1; }
   fit
 ) 9>/run/o2o-ops.lock
 

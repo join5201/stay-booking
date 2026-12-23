@@ -121,9 +121,12 @@ exec 9>/run/o2o-ops.lock
 flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
 
 PREV_SHA=$(git rev-parse HEAD)
-# 앞문 교체 스크립트도 새 커밋의 판을 꺼내 쓴다. 되돌릴 때는 코드가 옛 판이라 그 판에 이 파일이 없을 수 있다
-REPLACE=/tmp/o2o-replace-nginx.sh
-git show "$SHA:infra/replace-nginx.sh" > "$REPLACE"
+# 앞문 교체 스크립트도 새 커밋의 판을 꺼내 쓴다. 되돌릴 때는 코드가 옛 판이라 그 판에 이 파일이 없을 수 있다.
+# 교체가 끊긴 뒤 사람이 이어서 끝낼 때도 이 사본을 쓴다. 새 파일을 쓰고 이름을 바꿔 끼워 돌고 있는 사본을 건드리지 않는다
+REPLACE=/var/lib/o2o-ops/replace-nginx.sh
+mkdir -p "${REPLACE%/*}"
+git show "$SHA:infra/replace-nginx.sh" > "$REPLACE.new"
+mv "$REPLACE.new" "$REPLACE"
 RELOAD_SENT=0
 ACTIVE=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
 case "$ACTIVE" in
