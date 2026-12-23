@@ -269,10 +269,12 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 iptables -t nat -S PREROUTING | grep o2o-nginx-replace   # 임시 Nginx로 보내는 규칙. -s가 붙은 것은 확인용이고, 붙지 않은 것이 없으면 원래 Nginx가 받는다
 docker ps -a --format '{{.Names}} {{.Status}}' | grep nginx
 docker compose logs --tail 50 nginx
-sh /var/lib/o2o-ops/replace-nginx.sh                     # 교체 끝이나 정의가 그대로다가 찍히면 됐다
+sh /var/lib/o2o-ops/replace-nginx.sh                     # 교체 끝, 끝, 정의가 그대로다 중 하나가 찍히면 됐다
 ```
 
 **규칙이 남아 있는 동안 서버를 재부팅하거나 임시 Nginx를 지우지 않는다.** 규칙은 메모리에만 있다. 새 Nginx가 뜨지 못하는 상태에서 재부팅하면 받을 것이 없다. 다시 돌려도 새 Nginx가 뜨지 않으면 로그의 원인을 고친 커밋을 배포한다. 배포도 같은 스크립트로 이어서 끝낸다.
+
+임시 Nginx가 떠 있지만 손님이 받는 응답을 확인하지 못했다고 나오면 바깥에서 첫 화면을 열어 본다. 열리면 임시 Nginx가 받고 있으니 위와 같이 한다. 열리지 않으면 임시 Nginx가 멈춘 것이다. 이때만 `docker stop o2o-nginx-temp`로 끄고 교체 스크립트를 다시 돌린다. 원래 Nginx가 응답하는 대로 규칙을 뺀다.
 
 ### 배포가 중간에 끊겼을 때
 
@@ -325,7 +327,9 @@ fit() {
   sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env && grep -qx "COMPOSE_PROFILES=$C" .env \
     || { echo "멈춤: .env 쓰기 실패"; exit 1; }
   # 배포가 앞문을 바꾸는 중에 끊기면 nginx가 꺼져 있고 임시 Nginx가 받고 있을 수 있다. 이어서 끝내면 방금 쓴 칸 파일을 읽고 뜬다
-  O2O_OPS_LOCKED=1 sh /var/lib/o2o-ops/replace-nginx.sh || { echo "멈춤: 앞문 맞추기 실패"; exit 1; }
+  # 사본이 없는 서버는 교체를 시작한 적이 없다. 꺼진 앞문만 다시 켠다
+  if [ -f /var/lib/o2o-ops/replace-nginx.sh ]; then O2O_OPS_LOCKED=1 sh /var/lib/o2o-ops/replace-nginx.sh
+  else docker compose up -d --no-deps --no-recreate nginx; fi || { echo "멈춤: 앞문 맞추기 실패"; exit 1; }
   fit
 ) 9>/run/o2o-ops.lock
 
