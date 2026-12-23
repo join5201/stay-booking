@@ -4,6 +4,7 @@
 # 백엔드와 프론트는 blue와 green 두 칸이고 .env의 COMPOSE_PROFILES가 켜진 칸이다(compose.server.yaml 머리).
 # 새 판이 healthy가 아니면 넘기지 않고 새 칸만 지운다. 손님은 그동안 켜진 칸에서 계속 받는다.
 # 관측 설정 파일이 바뀐 배포는 그 서비스만 다시 만든다. 앞문 설정은 폴더로 붙어 있어 reload로 반영된다.
+# 앞문의 정의(이미지, 포트, healthcheck)가 바뀌었으면 infra/replace-nginx.sh가 임시 Nginx로 손님을 돌리고 바꾼다.
 # 새벽 데모 초기화(infra/demo/reset.sh)와 같은 잠금을 잡아 둘이 동시에 백엔드를 다시 켜지 않는다.
 #
 # 이 파일은 실행 중에 자기 커밋을 바꾼다. 셸은 스크립트를 읽어 가며 실행하므로
@@ -22,6 +23,8 @@
 #   정리도 실패
 #     앞문이나 DB 정의를 이전 판으로 못 돌렸다. 앞문이 켜진 칸으로 돌아온 것을 확인하지 못했으면 새 칸도 지우지 않고 남겨 둔다.
 #     docker compose ps와 logs nginx로 보고 infra/runbook.md의 배포가 중간에 끊겼을 때 절차로 맞춘다
+#   새 Nginx가 응답하지 않는다. 임시 Nginx가 손님을 받는 채로 멈춘다 ... 정리도 실패
+#     앞문 교체가 옛 Nginx를 내린 뒤 막혔고 옛 정의로도 다시 뜨지 않았다. 임시 Nginx가 옛 칸으로 넘긴다. 서버를 재부팅하지 말고 같은 절차로 맞춘다
 #   reload 뒤 30초 안에 새 일꾼이 뜨지 않았다. 새 설정이 적용되지 않았다
 #     nginx -t는 통과했지만 적용 단계에서 실패했다. 넘길 때면 이어서 두 칸을 남기고 멈추고, 되돌릴 때면 정리도 실패로 간다. docker compose logs nginx를 본다
 #   옛 칸 요청 정리 60초 초과. 남은 요청은 끊고 옛 칸을 내린다 (종료 코드 0)
@@ -37,7 +40,7 @@ TAG=${2:-$(printf %.7s "$SHA")}
 cd /opt/o2o
 
 # 칸이 아닌 서비스(mysql, nginx, 관측)는 이미 떠 있어 보통 몇 초다. 120초면 고장이다.
-# 최악 합계(잠금 900, 받기 300, 칸 기동 300, 이 대기 120씩 넷)를 Run Command 2400초 안에 둔다(deploy.yml)
+# 최악 합계(잠금 900, 받기 300, 칸 기동 300, 이 대기 120씩 넷, 앞문 교체와 넘김)를 Run Command 2650초 안에 둔다(deploy.yml)
 WAIT_OTHERS=120
 
 log() { echo "$(date -u +%FT%TZ) $*"; }
@@ -82,15 +85,15 @@ drain_old() {
   done
   return 1
 }
+# 되돌릴 때 쓴다. 앞문 교체가 옛 앞문을 내린 뒤 막혔으면 임시 Nginx가 받는 동안 옛 정의로 앞문을 다시 띄운다
+nginx_back() { nginx_workers > /dev/null 2>&1 || O2O_OPS_LOCKED=1 sh "$REPLACE"; }
 # 칸도 앞문도 아닌 서비스(mysql, 관측). 켜진 칸의 서비스 목록에서 칸 둘과 nginx를 뺀다
 others() { docker compose config --services | grep -v -E '^((backend|frontend)-(blue|green)|nginx)$'; }
-# 나머지를 새 정의로 맞춘다. 앞문은 healthy를 기다리지 않는다. 앞문 healthcheck는 /를 부르는데,
+# 나머지를 새 정의로 맞춘다. 앞문은 정의가 바뀌었을 때만 끊김 없이 바꾼다. healthy는 기다리지 않는다. 앞문 healthcheck는 /를 부르는데,
 # 넘기기 전의 /는 켜진 칸으로 간다. 켜진 칸이 죽어 고친 판을 배포할 때 이것을 기다리면 새 칸까지 지우고 실패한다.
-# 앞문은 띄우기만 하고, 넘기기 직전의 설정 검사(nginx -t)로 본다
+# 교체 스크립트는 옛 앞문이 200을 줄 때만 200을 바라고, 아니면 502라도 응답하면 넘어간다. 설정은 넘기기 직전의 nginx -t가 다시 본다
 others_up() {
-  docker compose up -d --no-deps nginx || return 1
-  # 다시 만들어졌으면 reload가 쓸 pid 파일이 생길 때까지
-  for _ in $(seq 1 10); do docker compose exec -T nginx test -f /var/run/nginx.pid && break; sleep 1; done
+  O2O_OPS_LOCKED=1 sh "$REPLACE" || return 1
   s=$(others)
   [ -z "$s" ] || docker compose up -d --wait --wait-timeout "$WAIT_OTHERS" --no-deps $s
 }
@@ -118,6 +121,12 @@ exec 9>/run/o2o-ops.lock
 flock -w 900 9 || { log "잠금 대기 900초 초과"; exit 1; }
 
 PREV_SHA=$(git rev-parse HEAD)
+# 앞문 교체 스크립트도 새 커밋의 판을 꺼내 쓴다. 되돌릴 때는 코드가 옛 판이라 그 판에 이 파일이 없을 수 있다.
+# 교체가 끊긴 뒤 사람이 이어서 끝낼 때도 이 사본을 쓴다. 새 파일을 쓰고 이름을 바꿔 끼워 돌고 있는 사본을 건드리지 않는다
+REPLACE=/var/lib/o2o-ops/replace-nginx.sh
+mkdir -p "${REPLACE%/*}"
+git show "$SHA:infra/replace-nginx.sh" > "$REPLACE.new"
+mv "$REPLACE.new" "$REPLACE"
 RELOAD_SENT=0
 ACTIVE=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
 case "$ACTIVE" in
@@ -154,17 +163,19 @@ else
   fi
   log "새 판 실패. 손님은 $ACTIVE 그대로. $IDLE 을 지우고 코드를 $(printf %.7s "$PREV_SHA") 로 돌린다"
   # 여기 오는 것은 넘기기 reload 신호를 보내기 전의 실패다. 앞문은 아직 켜진 칸으로 보낸다.
-  # 다만 others_up이 앞문을 다시 만들었다면 새 판의 설정 파일로 떠 있다. 코드를 옛 판으로 돌리고 켜진 칸으로 reload해
+  # 다만 others_up이 앞문을 바꿨다면 새 판의 설정 파일로 떠 있다. 코드를 옛 판으로 돌리고 켜진 칸으로 reload해
   # 앞문도 옛 판 설정으로 맞추고, 새 일꾼이 뜨고 옛 일꾼이 다 나간 것을 확인한 뒤에만 새 칸을 지운다. 확인하지 못하면 두 칸을 남기고 멈춘다
+  # refresh를 others_up보다 먼저 한다. 새 판의 설정 파일로 고장 난 서비스는 옛 파일로 다시 만들어야 others_up의 healthy 대기를 지난다
   if use_color "$ACTIVE" &&
     git -c advice.detachedHead=false checkout -q --detach "$PREV_SHA" &&
     set_tag "$IDLE" "$IDLE_TAG" &&
+    nginx_back &&
     reload_nginx &&
     drain_old &&
     docker compose rm -s -f "backend-$IDLE" "frontend-$IDLE" &&
-    others_up &&
-    refresh "$SHA" "$PREV_SHA"; then
-    # 앞문 설정은 위 reload가 이미 옛 판으로 읽었다. others_up이 앞문을 다시 만들면 새 컨테이너가 시작하며 읽는다
+    refresh "$SHA" "$PREV_SHA" &&
+    others_up; then
+    # 앞문 설정은 위 reload가 이미 옛 판으로 읽었다. others_up이 앞문을 바꾸면 새 컨테이너가 시작하며 읽는다
     log "정리 끝"
   else
     log "정리도 실패"

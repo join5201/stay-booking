@@ -1,7 +1,7 @@
 # 장애 대응서
 
 최초 작성: 2026-12-02
-최종 갱신: 2026-12-09 (5절 비밀번호 파일. 그 전 2026-12-03 2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
+최종 갱신: 2026-12-23 (4절 교체 스크립트 사본 경로. 그 전 2026-12-22 2, 3, 4절 앞문 교체. 그 전 2026-12-09 5절 비밀번호 파일. 2026-12-03 2, 3, 4, 5절 블루 그린. 2, 7절 신호 경보 실측)
 
 알림 메일을 받았을 때 무엇을 보고 어떻게 고치는지 적는다. 메일 제목의 키로 2절의 같은 이름 절을 찾는다.
 
@@ -51,7 +51,7 @@ grep -H . /var/lib/o2o-alert/*               # 키: 연속 횟수와 보냄 표�
 O2O_ALERT_DRY=1 sh infra/alert/check.sh      # 보내지 않고 지금 보낼 것을 찍는다. 상태는 안 바꾼다
 ```
 
-## 2. 메일을 받았을 때 (2026-12-03 칸 이름)
+## 2. 메일을 받았을 때 (2026-12-03 칸 이름. 2026-12-22 container-nginx-temp)
 
 **메일 제목의 키 앞부분이 범주다. 같은 장애로 메일이 둘 올 수 있다.** 백엔드가 죽으면 container-backend-blue(켜진 칸이 green이면 green)와 prom-O2OBackendDown이, 서버가 죽으면 o2o-server-down과 o2o-alert-heartbeat가 같이 온다.
 
@@ -106,6 +106,8 @@ docker compose up -d --wait backend-$C            # 다시 띄우기
 ```
 
 새 이미지가 원인이면 4절의 손 배포로 이전 판에 맞춘다.
+
+nginx가 멈췄거나 container-nginx-temp가 왔으면 위 명령 대신 4절의 앞문 교체가 중간에 멈췄을 때를 따른다.
 
 ### memory-available, memory-swap
 
@@ -192,7 +194,7 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 
 이번 달 크레딧 차감 전 사용액이 8달러를 넘었거나 10달러를 넘을 것으로 예측된다. 계정은 무료 요금제라 청구액은 0이고 크레딧이 줄어든다. Cost Explorer에서 서비스별로 늘어난 것을 찾는다.
 
-## 3. 알림이 아닌 정상 경고 (2026-12-03 배포 행)
+## 3. 알림이 아닌 정상 경고 (2026-12-03 배포 행. 2026-12-22 앞문 교체 행)
 
 **아래는 고치지 않기로 한 동작이다.** 메일이 오지 않고 로그에만 남는다.
 
@@ -202,7 +204,8 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 | job-demo-reset 실패 한 번 | 04:00 | 초기화 도중이라 로그 끝이 아직 끝이 아니다 |
 | container-backend-칸 실패 한 번 | 04:00 | 초기화가 켜진 칸의 백엔드를 새로 띄운다 |
 | Nginx 502, 25~30초 | 04:00 | 같은 까닭. 배포는 새 판이 healthy가 된 뒤 넘기므로 502가 없다 |
-| 요청 한 건 연결 끊김 | 배포의 넘김 순간 | HTTP/1.1로 연결을 다시 쓰는 스크립트만 난다. 브라우저(HTTP/2)는 안 난다. 4절 |
+| container-nginx 실패 한 번 | 앞문을 바꾼 배포 | 옛 앞문이 내려가고 새 앞문이 뜨는 1~2초에 검사가 겹쳤다. 그동안 임시 Nginx가 받는다 |
+| 요청 한 건 연결 끊김 | 배포의 넘김 순간, 앞문 교체 | HTTP/1.1로 연결을 다시 쓰는 스크립트만 난다. 브라우저(HTTP/2)는 안 난다. 4절 |
 | 회복 container-backend-칸 | 배포 뒤 | 장애 중이던 칸을 배포가 내리면 그 키는 회복으로 끝난다 |
 | Alloy could not transfer logs | 10분마다 | 소켓 프록시가 연결을 끊고 Alloy가 잇는다 |
 | Loki 거절 | Alloy 재기동 뒤 2분 | 이미 보낸 시간대를 다시 보낸다 |
@@ -212,7 +215,7 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 
 **메일 아래의 구독 해지 링크는 누르지 않는다.** 누르면 알림이 더 오지 않고, 다시 구독해 확인 메일을 눌러야 한다.
 
-## 4. 배포 (2026-12-03 블루 그린)
+## 4. 배포 (2026-12-03 블루 그린. 2026-12-22 앞문 교체)
 
 **백엔드와 프론트는 blue와 green 두 칸이다. 배포는 꺼진 칸에 새 판을 띄워 healthy를 확인한 뒤 앞문(Nginx)을 한 번에 넘긴다.** main에 병합하면 GitHub Actions가 이미지를 굽고 SSM Run Command로 서버의 infra/deploy.sh를 부른다.
 
@@ -220,12 +223,12 @@ aws ec2 reboot-instances --profile o2o --region ap-southeast-2 --instance-ids <�
 |---|---|---|
 | 1 | 코드를 새 커밋으로 바꾸고 꺼진 칸의 태그를 새 판으로 | 아래 되돌리기 |
 | 2 | 꺼진 칸에 새 이미지를 받아 띄우고 healthy를 기다림 | 같음. 손님은 켜진 칸 그대로 |
-| 3 | 칸이 아닌 서비스를 새 정의로 맞추고, 설정 파일이 바뀐 관측 서비스만 다시 만듦 | 같음 |
+| 3 | 앞문의 정의가 바뀌었으면 끊김 없이 바꾸고, 칸이 아닌 서비스를 새 정의로 맞추고, 설정 파일이 바뀐 관측 서비스만 다시 만듦 | 같음 |
 | 4 | 앞문의 칸 파일을 새 칸으로 쓰고 설정 검사 뒤 reload | 같음 |
 | 5 | .env의 COMPOSE_PROFILES를 새 칸으로 | |
 | 6 | 옛 칸이 받던 요청이 끝나길 최대 60초 기다린 뒤 옛 칸을 지움 | |
 
-되돌리기는 앞문 칸 파일을 켜진 칸으로 두고, 꺼진 칸을 지우고, 코드와 태그를 이전 판으로 돌린다. 로그 끝이 정리 끝이면 사이트는 끊기지 않았다. 정리도 실패면 아래 손 배포로 맞춘다.
+되돌리기는 앞문 칸 파일을 켜진 칸으로 두고, 꺼진 칸을 지우고, 코드와 태그를 이전 판으로 돌린다. 앞문 교체가 옛 앞문을 내린 뒤 막혔으면 옛 정의로 앞문부터 다시 띄운다. 새 판의 설정 파일로 다시 만든 관측 서비스는 옛 파일로 되돌린다. 로그 끝이 정리 끝이면 사이트는 끊기지 않았다. 정리도 실패면 아래 손 배포로 맞춘다.
 
 서버 .env의 칸 줄은 셋이다. COMPOSE_PROFILES는 deploy.sh만 바꾼다.
 
@@ -247,9 +250,35 @@ docker compose ps
 
 HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같은 스크립트, 감시 도구)는 넘김 순간 한 건이 연결 끊김으로 실패할 수 있다. reload가 옛 일꾼의 쉬는 연결을 닫을 때 그 연결로 보낸 요청이다. 같은 실측에서 468건 중 한 건이었다. 그런 클라이언트에는 재시도를 넣는다.
 
+### 앞문 교체 (2026-12-22. 2026-12-23 사본 경로)
+
+**앞문의 이미지나 포트처럼 컨테이너를 만들 때 정하는 값이 바뀌면 infra/replace-nginx.sh가 임시 Nginx로 손님을 돌리고 바꾼다.** 배포가 부르고, 바뀐 것이 없으면 아무것도 하지 않는다. 손으로 `docker compose up -d`를 돌리면 이 순서를 건너뛰어 사이트가 1~2초 끊긴다.
+
+| 멈춘 곳 | 손님을 받는 것 |
+|---|---|
+| 임시 Nginx를 띄움 | 옛 Nginx |
+| 첫 방화벽 규칙을 넣음. 서버가 보낸 확인 접속만 돌린다 | 옛 Nginx |
+| 둘째 방화벽 규칙을 넣음 | 새 접속은 임시 Nginx |
+| 옛 Nginx를 내림 | 임시 Nginx만 |
+| 새 Nginx가 뜸 | 임시 Nginx. 규칙을 빼면 새 Nginx |
+| 교체 중에 임시 Nginx가 죽음 | 원래 Nginx가 다시 뜰 때까지 없음. 뜨면 스크립트가 규칙을 뺀다 |
+
+멈췄으면 아래 마지막 명령을 돌린다. 배포가 새 판의 교체 스크립트를 /var/lib/o2o-ops에 사본으로 두므로 코드가 이전 판으로 돌아가 있어도 된다. 남은 규칙과 임시 Nginx를 보고 이어서 끝낸다.
+
+```sh
+iptables -t nat -S PREROUTING | grep o2o-nginx-replace   # 임시 Nginx로 보내는 규칙. -s가 붙은 것은 확인용이고, 붙지 않은 것이 없으면 원래 Nginx가 받는다
+docker ps -a --format '{{.Names}} {{.Status}}' | grep nginx
+docker compose logs --tail 50 nginx
+sh /var/lib/o2o-ops/replace-nginx.sh                     # 교체 끝, 끝, 정의가 그대로다 중 하나가 찍히면 됐다
+```
+
+**규칙이 남아 있는 동안 서버를 재부팅하거나 임시 Nginx를 지우지 않는다.** 규칙은 메모리에만 있다. 새 Nginx가 뜨지 못하는 상태에서 재부팅하면 받을 것이 없다. 다시 돌려도 새 Nginx가 뜨지 않으면 로그의 원인을 고친 커밋을 배포한다. 배포도 같은 스크립트로 이어서 끝낸다.
+
+임시 Nginx가 떠 있지만 손님이 받는 응답을 확인하지 못했다고 나오면 PC와 휴대폰 데이터처럼 서로 다른 두 곳에서 첫 화면을 열어 본다. 한 곳이라도 열리면 임시 Nginx가 받고 있으니 위와 같이 한다. 두 곳 모두 열리지 않고 배포가 돌고 있지 않을 때만 `docker stop o2o-nginx-temp`로 끄고 바로 교체 스크립트를 다시 돌린다. 원래 Nginx가 응답하는 대로 규칙을 뺀다.
+
 ### 배포가 중간에 끊겼을 때
 
-**배포는 SSM Run Command가 2400초 안에 끝내지 못하면 서버의 infra/deploy.sh를 중간에 끊는다.** 끊기면 코드, .env의 칸 줄, 앞문 칸 파일, 컨테이너가 서로 다른 판일 수 있다.
+**배포는 SSM Run Command가 2650초 안에 끝내지 못하면 서버의 infra/deploy.sh를 중간에 끊는다.** 끊기면 코드, .env의 칸 줄, 앞문 칸 파일, 컨테이너가 서로 다른 판일 수 있다.
 
 **앞문 칸 파일만 보고 손님을 받는 칸을 정하지 않는다.** nginx는 reload해야 파일을 다시 읽는다. deploy.sh가 칸 파일을 새 칸으로 쓴 뒤 reload 전에 끊기면 파일은 새 칸인데 nginx는 아직 옛 칸으로 넘긴다. 실행 중인 nginx가 어느 칸으로 넘기는지는 밖에서 읽을 방법이 없다(`nginx -T`도 디스크의 파일을 보여 준다). 그래서 healthy인 칸을 골라 파일과 .env에 쓰고 reload로 nginx까지 그 칸에 맞춘 뒤 배포를 다시 돌린다.
 
@@ -257,7 +286,7 @@ HTTP/1.1로 연결을 열어 두고 다시 쓰는 클라이언트(Node fetch 같
 |---|---|
 | 1 | 지금 판과 두 칸의 컨테이너 상태를 본다 |
 | 2 | backend와 frontend가 둘 다 healthy인 칸을 고른다. 두 칸 다 그러면 COMPOSE_PROFILES 쪽, 둘 다 아니면 COMPOSE_PROFILES 쪽 |
-| 3 | 배포 잠금(/run/o2o-ops.lock)을 잡고, 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 써졌는지 확인한다. nginx가 꺼져 있으면 켠다. 그다음 nginx를 reload한다. reload 전 일꾼 번호를 적어 두고, 새 번호의 일꾼이 뜨고(새 설정 적용) 옛 번호가 모두 사라질 때(옛 일꾼이 하던 요청을 마침)까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. `멈춤`이 찍히면 여기서 멈추고 찍힌 이유와 `docker compose logs nginx`를 본다. 원인을 고친 뒤 3단계 명령을 처음부터 다시 돌린다. 잠금은 3단계 괄호가 끝나면 풀린다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
+| 3 | 배포 잠금(/run/o2o-ops.lock)을 잡고, 그 칸으로 앞문 칸 파일과 COMPOSE_PROFILES를 쓰고 써졌는지 확인한다. 앞문이 꺼져 있거나 교체가 끊겼으면 replace-nginx.sh로 맞춘다. 그다음 nginx를 reload한다. reload 전 일꾼 번호를 적어 두고, 새 번호의 일꾼이 뜨고(새 설정 적용) 옛 번호가 모두 사라질 때(옛 일꾼이 하던 요청을 마침)까지 기다린다. `앞문 맞춤 끝`이 찍혀야 파일, .env, nginx가 같은 칸이다. `멈춤`이 찍히면 여기서 멈추고 찍힌 이유와 `docker compose logs nginx`를 본다. 원인을 고친 뒤 3단계 명령을 처음부터 다시 돌린다. 잠금은 3단계 괄호가 끝나면 풀린다. reload가 실패한 채 다시 배포하면 .env와 nginx가 다른 칸이고, 옛 일꾼이 남은 채 다시 배포하면 그 일꾼이 넘기던 칸이 다시 만들어져 요청이 끊긴다 |
 | 4 | GitHub Actions의 deploy 실행 목록에서 마지막 성공 커밋을 찾는다 |
 | 5 | 3단계가 끝났을 때만 그 커밋으로 deploy.sh를 손으로 돌린다. deploy.sh는 같은 잠금을 다시 잡는다. 고른 칸이 죽어 있어도 배포는 다른 칸에 새 판을 띄워 넘긴다 |
 | 6 | 사이트가 열리고 회복 메일이 오는지 본다 |
@@ -297,11 +326,10 @@ fit() {
     || { echo "멈춤: 칸 파일 쓰기 실패"; exit 1; }
   sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$C/" .env && grep -qx "COMPOSE_PROFILES=$C" .env \
     || { echo "멈춤: .env 쓰기 실패"; exit 1; }
-  # 배포가 앞문을 다시 만드는 중에 끊기면 nginx가 꺼져 있을 수 있다. 켜면 방금 쓴 칸 파일을 읽고 뜬다
-  if [ -z "$(docker compose ps -q --status running nginx)" ]; then
-    docker compose up -d --no-deps nginx || { echo "멈춤: nginx 시작 실패"; exit 1; }
-    sleep 3
-  fi
+  # 배포가 앞문을 바꾸는 중에 끊기면 nginx가 꺼져 있고 임시 Nginx가 받고 있을 수 있다. 이어서 끝내면 방금 쓴 칸 파일을 읽고 뜬다
+  # 사본이 없는 서버는 교체를 시작한 적이 없다. 꺼진 앞문만 다시 켠다
+  if [ -f /var/lib/o2o-ops/replace-nginx.sh ]; then O2O_OPS_LOCKED=1 sh /var/lib/o2o-ops/replace-nginx.sh
+  else docker compose up -d --no-deps --no-recreate nginx; fi || { echo "멈춤: 앞문 맞추기 실패"; exit 1; }
   fit
 ) 9>/run/o2o-ops.lock
 

@@ -4,7 +4,8 @@
 # 앱, DB, 메모리, Prometheus 경보를 본다. 보는 것(키의 앞부분이 범주):
 #   docker       도커 데몬이 응답하지 않음. 이때는 도커에 기대는 container와 prom을 건너뛴다(메일 폭탄 방지)
 #   compose      서비스 목록을 못 읽음. 이때는 container를 건너뛴다
-#   container-*  서비스마다 running이 아니거나 unhealthy (백엔드 healthy에는 DB 연결이 들어 있다)
+#   container-*  서비스마다 running이 아니거나 unhealthy (백엔드 healthy에는 DB 연결이 들어 있다).
+#                container-nginx-temp는 앞문 교체(infra/replace-nginx.sh)가 중간에 끊겨 임시 Nginx가 남은 것
 #   memory-*     available이 O2O_ALERT_MIN_AVAIL_MIB 미만, 스왑 사용이 O2O_ALERT_MAX_SWAP_MIB 초과
 #   prom-*       Prometheus에서 firing인 경보 이름마다. 라벨이 달라 여럿이어도 한 줄
 #   job-*        새벽 데모 초기화 로그의 마지막 줄이 "<시각> 끝"이 아니거나 그 시각이 O2O_ALERT_RESET_MAX_HOURS보다 오래됨.
@@ -88,6 +89,7 @@ body() { # $1 설명
 FAILS=$(mktemp)
 trap 'rm -f "$FAILS" "$FAILS.curl"; [ -z "$DRYSTATE" ] || rm -rf "$DRYSTATE"' EXIT
 CHECKED="docker memory"
+HOLD=
 
 if docker info > /dev/null 2>&1; then
   SERVICES=$(docker compose config --services 2>/dev/null)
@@ -97,7 +99,9 @@ if docker info > /dev/null 2>&1; then
   else
     CHECKED="$CHECKED container"
     for svc in $SERVICES; do
-      line=$(docker compose ps -a --format '{{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1)
+      # ps -a에는 앞문을 바꾸는 동안의 임시 Nginx도 nginx로 나온다. 빼지 않으면 진짜가 꺼져도 정상으로 읽는다
+      line=$(docker compose ps -a --format '{{.Name}} {{.State}} {{.Health}}' "$svc" 2>/dev/null \
+        | awk '$1 != "o2o-nginx-temp" { print $2, $3; exit }')
       case "$line" in
         "") echo "container-$svc 컨테이너가 없음" >> "$FAILS" ;;
         *unhealthy*) echo "container-$svc unhealthy (docker compose logs $svc)" >> "$FAILS" ;;
@@ -105,6 +109,18 @@ if docker info > /dev/null 2>&1; then
         *) echo "container-$svc 상태 ${line%% *}" >> "$FAILS" ;;
       esac
     done
+    # 교체는 배포 잠금 안에서만 돈다. 잠금이 비었는데 임시 Nginx가 있으면 교체가 끊긴 것이다.
+    # 잠금이 잡혀 있으면 교체 중인지 끊긴 것인지 아직 모른다. 이미 보낸 장애를 회복으로 바꾸지 않고 판정을 미룬다
+    # 임시 Nginx가 있는지 읽지 못했을 때도 미룬다
+    if ! temp=$(docker ps -aq --filter 'name=^o2o-nginx-temp$'); then
+      HOLD=container-nginx-temp
+    elif [ -n "$temp" ]; then
+      if flock -n /run/o2o-ops.lock true; then
+        echo "container-nginx-temp 앞문 교체가 중간에 끊김. 재부팅하지 말고 sh /var/lib/o2o-ops/replace-nginx.sh" >> "$FAILS"
+      else
+        HOLD=container-nginx-temp
+      fi
+    fi
   fi
   # 응답이 success일 때만 prom을 읽은 것으로 친다. Prometheus가 죽었으면 container-prometheus가 잡는다
   alerts=$(docker compose exec -T prometheus wget -qO- http://127.0.0.1:9090/api/v1/alerts 2>/dev/null)
@@ -176,11 +192,12 @@ while read -r key detail; do
   put "$key" "$n" "$sent"
 done < "$FAILS"
 
-# 이번에 나쁘지 않은 것: 그 범주를 읽었을 때만 정상으로 본다
+# 이번에 나쁘지 않은 것: 그 범주를 읽었을 때만 정상으로 본다. 판정을 미룬 키(HOLD)는 그대로 둔다
 for f in "$STATE"/*; do
   [ -f "$f" ] || continue
   key=$(basename "$f")
   grep -q "^$key " "$FAILS" && continue
+  [ "$key" != "$HOLD" ] || continue
   case " $CHECKED " in *" ${key%%-*} "*) ;; *) continue ;; esac
   set -- $(get "$key")
   n=$1; sent=$2
